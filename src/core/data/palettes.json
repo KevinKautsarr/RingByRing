@@ -1,0 +1,15 @@
+{
+  "ui": { "ink": "#1F2A24", "paper": "#F4EFE6", "moss": "#5E7C4A", "bark": "#6B4A33" },
+  "chapters": {
+    "intro":   { "skyTop": "#2B211B", "skyBottom": "#4A3628", "ground": "#5A4030", "foliage": "#6E9B4A", "accent": "#F2D38A" },
+    "biji":    { "skyTop": "#2B211B", "skyBottom": "#4A3628", "ground": "#5A4030", "foliage": "#9BC25A", "accent": "#F2D38A" },
+    "tunas":   { "skyTop": "#F6D7B0", "skyBottom": "#FBEFD9", "ground": "#7A5A3C", "foliage": "#9BC25A", "accent": "#F2D38A" },
+    "tumbuh":  { "skyTop": "#BFE0E8", "skyBottom": "#F3F1E4", "ground": "#8DB25E", "foliage": "#6E9B4A", "accent": "#FFD66B" },
+    "semi":    { "skyTop": "#F5D6DC", "skyBottom": "#FFF3EC", "ground": "#A7C77A", "foliage": "#A7C77A", "accent": "#F2B8C6" },
+    "panas":   { "skyTop": "#8EC9E8", "skyBottom": "#E8F4F2", "ground": "#6FA34A", "foliage": "#3F7D3A", "accent": "#FFD66B" },
+    "gugur":   { "skyTop": "#F2C38F", "skyBottom": "#F8E6CF", "ground": "#B59A5A", "foliage": "#D9822B", "accent": "#B5462E" },
+    "dingin":  { "skyTop": "#C9D6E3", "skyBottom": "#EEF2F6", "ground": "#F7F9FB", "foliage": "#4A3A31", "accent": "#9AAFC4" },
+    "tumbang": { "skyTop": "#3C4656", "skyBottom": "#7D7A86", "ground": "#4F5A3E", "foliage": "#3F5A35", "accent": "#F4F1FF" },
+    "rumah":   { "skyTop": "#E9C98F", "skyBottom": "#F5EBD6", "ground": "#6F8F3A", "foliage": "#6F8F3A", "accent": "#D96C4A" }
+  }
+}

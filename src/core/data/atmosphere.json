@@ -1,0 +1,12 @@
+{
+  "intro":   { "sunElev": 5,  "sunAzim": 100, "sunColor": "#FFB27A", "sunIntensity": 0.6, "hemiIntensity": 0.35, "fogNear": 10, "fogFar": 30, "wind": 0.1,  "celestial": "sun",  "stars": 0.6 },
+  "biji":    { "sunElev": 5,  "sunAzim": 100, "sunColor": "#FFB27A", "sunIntensity": 0.3, "hemiIntensity": 0.25, "fogNear": 10, "fogFar": 30, "wind": 0.1,  "celestial": "sun",  "stars": 0.3 },
+  "tunas":   { "sunElev": 15, "sunAzim": 110, "sunColor": "#FFC98F", "sunIntensity": 1.2, "hemiIntensity": 0.55, "fogNear": 14, "fogFar": 40, "wind": 0.15, "celestial": "sun",  "stars": 0 },
+  "tumbuh":  { "sunElev": 35, "sunAzim": 130, "sunColor": "#FFE6B8", "sunIntensity": 2.0, "hemiIntensity": 0.75, "fogNear": 16, "fogFar": 45, "wind": 0.2,  "celestial": "sun",  "stars": 0 },
+  "semi":    { "sunElev": 45, "sunAzim": 150, "sunColor": "#FFF1D6", "sunIntensity": 2.2, "hemiIntensity": 0.85, "fogNear": 16, "fogFar": 45, "wind": 0.25, "celestial": "sun",  "stars": 0 },
+  "panas":   { "sunElev": 65, "sunAzim": 230, "sunColor": "#FFF8E7", "sunIntensity": 3.0, "hemiIntensity": 1.0,  "fogNear": 20, "fogFar": 55, "wind": 0.15, "celestial": "sun",  "stars": 0 },
+  "gugur":   { "sunElev": 20, "sunAzim": 250, "sunColor": "#FF9F5A", "sunIntensity": 1.6, "hemiIntensity": 0.65, "fogNear": 14, "fogFar": 40, "wind": 0.45, "celestial": "sun",  "stars": 0 },
+  "dingin":  { "sunElev": 25, "sunAzim": 200, "sunColor": "#DCE6F2", "sunIntensity": 1.2, "hemiIntensity": 0.9,  "fogNear": 10, "fogFar": 32, "wind": 0.2,  "celestial": "sun",  "stars": 0 },
+  "tumbang": { "sunElev": 40, "sunAzim": 300, "sunColor": "#8FA3C8", "sunIntensity": 0.4, "hemiIntensity": 0.3,  "fogNear": 6,  "fogFar": 22, "wind": 1,    "celestial": "moon", "stars": 0 },
+  "rumah":   { "sunElev": 12, "sunAzim": 260, "sunColor": "#FFC27A", "sunIntensity": 1.5, "hemiIntensity": 0.7,  "fogNear": 14, "fogFar": 40, "wind": 0.1,  "celestial": "sun",  "stars": 0.2 }
+}

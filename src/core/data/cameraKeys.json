@@ -1,0 +1,13 @@
+[
+  { "id": "intro",   "at": 0,        "hold": 0.069565, "position": [0, 2.5, 9],      "target": [0, 0.5, 0],   "fov": 35 },
+  { "id": "biji",    "at": 0.130435, "hold": 0.034783, "position": [0, -0.6, 2.2],   "target": [0, -0.5, 0],  "fov": 35 },
+  { "id": "tunas",   "at": 0.217391, "hold": 0.034783, "position": [0.6, 0.25, 1.2], "target": [0, 0.2, 0],   "fov": 35 },
+  { "id": "tumbuh",  "at": 0.326087, "hold": 0.052174, "position": [2.5, 3, 6],      "target": [0, 3, 0],     "fov": 35 },
+  { "id": "semi",    "at": 0.434783, "hold": 0.034783, "position": [5, 4, 7],        "target": [0, 3.5, 0],   "fov": 35 },
+  { "id": "panas",   "at": 0.521739, "hold": 0.034783, "position": [-6, 3, 6],       "target": [0, 3.5, 0],   "fov": 35 },
+  { "id": "gugur",   "at": 0.608696, "hold": 0.034783, "position": [-7, 2, -3],      "target": [0, 3, 0],     "fov": 35 },
+  { "id": "dingin",  "at": 0.695652, "hold": 0.034783, "position": [0, 9, 6],        "target": [0, 2.5, 0],   "fov": 35 },
+  { "id": "tumbang", "at": 0.804348, "hold": 0.052174, "position": [4, 1.5, 5],      "target": [0, 2, 0],     "fov": 45 },
+  { "id": "rumah",   "at": 0.895652, "hold": 0.052174, "position": [-2.5, 0.6, 1.8], "target": [-2.5, 0.3, 0], "fov": 35 },
+  { "id": "akhir",   "at": 1,        "hold": 0.104348, "position": [0, 2.5, 9],      "target": [0, 0.5, 0],   "fov": 35 }
+]
