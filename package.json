@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "assets": "node scripts/run-blender.mjs build_assets.py",
-    "stills": "node scripts/run-blender.mjs render_stills.py"
+    "stills": "node scripts/stills.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.1",
@@ -21,6 +21,7 @@
   "devDependencies": {
     "jsdom": "^29.1.1",
     "lil-gui": "^0.21.0",
+    "sharp": "^0.35.6",
     "vite": "^8.4.2",
     "vitest": "^4.1.12"
   }

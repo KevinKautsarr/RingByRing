@@ -19,6 +19,7 @@ import { initScroll } from './ui/scroll.js';
 import { createProgressNav } from './ui/progressNav.js';
 import { createScrollHint } from './ui/scrollHint.js';
 import { createRestartButton } from './ui/restartButton.js';
+import { boot, createLoader, showStatic } from './ui/loader.js';
 
 history.scrollRestoration = 'auto';
 
@@ -43,15 +44,27 @@ const restart = createRestartButton(ui, {
 });
 
 let progress = 0;
-scroll = initScroll({ trigger: storyEl, motion, onProgress: p => { progress = p; } });
+let isStatic = false;
+scroll = initScroll({
+  trigger: storyEl,
+  motion,
+  onProgress: p => {
+    progress = p;
+    if (!isStatic) return;
+    // Mode gambar statis: tidak ada loop render, jadi UI diperbarui langsung dari scroll.
+    nav.setActive(getSceneState(p).chapter.index);
+    hint.update(p);
+    restart.update(p);
+  },
+});
 
 // ---- 3D
 const canvas = document.getElementById('scene');
-const stage = createStage(canvas, motion);
+const hasWebGL = !new URLSearchParams(location.search).has('static') && (() => {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+})();
+let stage = null;
 const ambient = createAmbient(motion);
-const resize = () => stage.resize(innerWidth, innerHeight);
-addEventListener('resize', resize);
-resize();
 
 const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
 if (motion.parallax) {
@@ -116,7 +129,7 @@ function start() {
 }
 document.addEventListener('visibilitychange', start);
 
-loadAssets('/models/').then(async assets => {
+async function setup3d(assets) {
   island = new Group();
   island.name = 'Island';
   island.add(assets.terrain, assets.environment, assets.seed, assets.sprout, assets.tree);
@@ -164,4 +177,25 @@ loadAssets('/models/').then(async assets => {
   scroll.refresh();
   progress = scroll.progress;
   start();
+}
+
+const loader = createLoader(document.body);
+boot({
+  hasWebGL,
+  loader,
+  showStatic: () => {
+    isStatic = true;
+    showStatic(sections, CHAPTERS);
+  },
+  async load() {
+    stage = createStage(canvas, motion);
+    const resize = () => stage.resize(innerWidth, innerHeight);
+    addEventListener('resize', resize);
+    resize();
+    const assets = await loadAssets('/models/', p => loader.setProgress(p * 0.95));
+    await setup3d(assets);
+  },
+}).then(mode => {
+  document.body.dataset.mode = mode;
+  if (mode === 'static') document.body.dataset.tone = 'paper';
 });

@@ -12,6 +12,24 @@ const STORM_CLOUD = '#59606E';
 /** Tinggi permukaan atas pulau (tanpa noise kecil dari Blender). */
 export const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
 
+/**
+ * Posisi rumput (450), bunga liar (16 kelompok × 5) dan kerikil tepi (60) di bidang XZ pulau.
+ * Deterministik; dipakai juga oleh render gambar statis di Blender.
+ */
+export function scatterLayout() {
+  const grass = scatterOnDisc({ count: 450, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  const flowerCenters = scatterOnDisc({ count: 16, radius: 3.5, minRadius: 0.9, seed: 12, excludeAngle: WEDGE });
+  const flowers = [];
+  flowerCenters.forEach((c, k) => {
+    for (let j = 0; j < 5; j++) {
+      const a = hash01(k * 7 + j) * Math.PI * 2, r = 0.08 + hash01(k * 13 + j) * 0.22;
+      flowers.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, rotY: a, scale: 0.8 + hash01(k + j * 3) * 0.5 });
+    }
+  });
+  const pebbles = scatterOnDisc({ count: 60, radius: 3.9, minRadius: 3.3, seed: 13, excludeAngle: WEDGE });
+  return { grass, flowerCenters, flowers, pebbles };
+}
+
 /** Gabungkan semua mesh di bawah `node` menjadi satu geometri (dengan group per material). */
 function template(node) {
   node.updateMatrixWorld(true);
@@ -60,7 +78,8 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- rumput
   const grassTpl = template(find('GrassTuft'));
-  const grassPts = scatterOnDisc({ count: 450, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  const layout = scatterLayout();
+  const grassPts = layout.grass;
   const grass = instanced(grassTpl, grassPts, -0.02);
   grass.name = 'GrassInstances';
   applyWind(grass.material, { amplitude: 0.08, kind: 'grass' });
@@ -68,14 +87,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- bunga liar: 16 kelompok × 5
   const flowerTpl = template(find('Flower'));
-  const centers = scatterOnDisc({ count: 16, radius: 3.5, minRadius: 0.9, seed: 12, excludeAngle: WEDGE });
-  const flowerPts = [];
-  centers.forEach((c, k) => {
-    for (let j = 0; j < 5; j++) {
-      const a = hash01(k * 7 + j) * Math.PI * 2, r = 0.08 + hash01(k * 13 + j) * 0.22;
-      flowerPts.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, rotY: a, scale: 0.8 + hash01(k + j * 3) * 0.5 });
-    }
-  });
+  const { flowerCenters: centers, flowers: flowerPts } = layout;
   const flowers = instanced(flowerTpl, flowerPts, -0.01);
   flowers.name = 'FlowerInstances';
   environment.add(flowers);
@@ -85,7 +97,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- kerikil di tepi
   const pebbleTpl = template(find('Pebble'));
-  const pebbles = instanced(pebbleTpl, scatterOnDisc({ count: 60, radius: 3.9, minRadius: 3.3, seed: 13, excludeAngle: WEDGE }));
+  const pebbles = instanced(pebbleTpl, layout.pebbles);
   pebbles.name = 'PebbleInstances';
   environment.add(pebbles);
 

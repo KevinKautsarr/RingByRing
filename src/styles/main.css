@@ -119,3 +119,30 @@ body[data-tone='paper'] .chapter__text { text-shadow: 0 1px 12px rgba(31, 42, 36
   .scroll-hint svg, .restart { animation: none; }
   .chapter__text { transition: none; }
 }
+
+/* ---- layar muat */
+.loader {
+  position: fixed; inset: 0; z-index: 10;
+  display: grid; place-content: center; justify-items: center; gap: 20px;
+  background: var(--ink); color: var(--paper);
+  transition: opacity 0.6s ease;
+}
+.loader svg { width: 120px; height: 120px; }
+.loader__ring { fill: none; stroke: #c9a46a; stroke-width: 1.6; stroke-linecap: round; transition: stroke-dashoffset 0.3s ease-out; }
+.loader__msg { margin: 0; max-width: 30ch; text-align: center; font-size: 15px; min-height: 1.6em; }
+.loader.is-done { opacity: 0; pointer-events: none; }
+.loader.is-failed { animation: fade-late 0.6s ease 1.9s forwards; }
+@keyframes fade-late { to { opacity: 0; visibility: hidden; } }
+
+/* ---- versi gambar statis (tanpa WebGL / aset gagal) */
+.is-static .chapter { height: auto !important; }
+.is-static .chapter__sticky { position: relative; height: auto; min-height: 100vh; overflow: hidden; }
+.is-static .chapter__still {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1;
+  background: var(--bark);
+}
+.is-static .chapter__text { background: rgba(31, 42, 36, 0.6); color: var(--paper); }
+.is-static .chapter__text { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+@media (prefers-reduced-motion: reduce) {
+  .loader, .loader__ring { transition: none; }
+}
