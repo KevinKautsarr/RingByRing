@@ -3,7 +3,7 @@ import { Group, Timer } from 'three';
 import { CHAPTERS } from './core/chapters.js';
 import { getSceneState } from './core/sceneState.js';
 import { sampleCamera } from './core/cameraPath.js';
-import { getMotionConfig } from './core/motion.js';
+import { getMotionConfig, smoothProgress } from './core/motion.js';
 import { createStage } from './scene/stage.js';
 import { loadAssets } from './scene/assets.js';
 import { createTreeController } from './scene/treeController.js';
@@ -43,14 +43,30 @@ const restart = createRestartButton(ui, {
   },
 });
 
+// targetProgress = posisi scroll; progress = yang ditampilkan (mengejar target dengan inersia, spec §8).
+let targetProgress = 0;
 let progress = 0;
 let isStatic = false;
+const canvas = document.getElementById('scene');
+
+/** Reduced motion: crossfade 400 ms (200 keluar + 200 masuk) alih-alih kamera terbang melintasi bab. */
+function crossfade(swap) {
+  if (isStatic || !canvas.isConnected || !canvas.animate) return swap();
+  canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished.then(() => {
+    swap();
+    canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'forwards' });
+  });
+}
+
 scroll = initScroll({
   trigger: storyEl,
   motion,
+  fade: crossfade,
   onProgress: p => {
-    progress = p;
+    targetProgress = p;
+    if (motion.reducedMotion) progress = p;
     if (!isStatic) return;
+    progress = p;
     // Mode gambar statis: tidak ada loop render, jadi UI diperbarui langsung dari scroll.
     nav.setActive(getSceneState(p).chapter.index);
     hint.update(p);
@@ -59,7 +75,6 @@ scroll = initScroll({
 });
 
 // ---- 3D
-const canvas = document.getElementById('scene');
 const hasWebGL = !new URLSearchParams(location.search).has('static') && (() => {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
@@ -87,6 +102,7 @@ function frame(now) {
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.1);
   const t = timer.getElapsed();
+  progress = motion.reducedMotion ? targetProgress : smoothProgress(progress, targetProgress, dt);
   const state = getSceneState(progress);
 
   applyTextState(sections, state);
@@ -96,7 +112,8 @@ function frame(now) {
 
   stage.setPalette(state.palette);
   stage.setAtmosphere(state.atmosphere, state.shadowTint);
-  stage.setLightning(state.lightning);
+  // Reduced motion: tanpa kilatan petir (spec §9).
+  stage.setLightning(motion.reducedMotion ? 0 : state.lightning);
   stage.setSeedGlow(state.undergroundDetail, state.palette.accent);
 
   // kamera: jalur + ayunan idle + parallax mouse (±0.15) + guncangan petir (0.03)
@@ -123,14 +140,15 @@ function frame(now) {
 }
 let ready = false; // true setelah adegan 3D siap; tetap false di mode gambar statis
 function start() {
-  if (!ready || running || document.hidden) return;
+  if (!ready || isStatic || running || document.hidden) return;
   running = true;
   timer.reset?.();
   requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', start);
 
-async function setup3d(assets) {
+async function setup3d(assets, signal) {
+  if (signal.aborted) return; // waktu habis / gagal: versi statis sudah tampil, jangan ambil alih
   island = new Group();
   island.name = 'Island';
   island.add(assets.terrain, assets.environment, assets.seed, assets.sprout, assets.tree);
@@ -154,48 +172,60 @@ async function setup3d(assets) {
   controllers.push(particles);
   animated.push(particles);
 
+  // Aset susulan: habitat lebih penting dari fauna, jadi dibuat lebih dulu; kegagalan salah satu
+  // tidak menghentikan yang lain dan tidak menjadi unhandled rejection.
   assets.late.then(({ log, critters }) => {
-    const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
-    controllers.push(fauna);
-    animated.push({ update: (_dt, t) => fauna.update(t) });
     const habitat = createHabitatController({ log, critters, seed: assets.seed });
     island.add(habitat.root);
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });
-  });
+    try {
+      const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
+      controllers.push(fauna);
+      animated.push({ update: (_dt, t) => fauna.update(t) });
+    } catch (err) {
+      console.warn('[lingkar-waktu] fauna dilewati:', err);
+    }
+  }).catch(err => console.warn('[lingkar-waktu] aset susulan gagal dimuat:', err));
 
   if (new URLSearchParams(location.search).has('debug')) {
     const { createDebugPanel } = await import('./debug/panel.js');
     const jump = p => {
       const max = document.documentElement.scrollHeight - innerHeight;
       window.scrollTo(0, p * max);
-      progress = p;
+      targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
     window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage };
   }
 
   scroll.refresh();
-  progress = scroll.progress;
+  targetProgress = progress = scroll.progress;
   ready = true;
   start();
 }
 
+const resize = () => stage?.resize(innerWidth, innerHeight);
 const loader = createLoader(document.body);
 boot({
   hasWebGL,
   loader,
   showStatic: () => {
     isStatic = true;
+    running = false;
+    removeEventListener('resize', resize);
+    stage?.renderer.dispose();
     showStatic(sections, CHAPTERS);
+    // Tata letak bisa berubah (gambar, panel): hitung ulang batas scroll lalu perbarui UI.
+    scroll.refresh();
+    scroll.setRaw(scroll.progress);
   },
-  async load() {
+  async load(signal) {
     stage = createStage(canvas, motion);
-    const resize = () => stage.resize(innerWidth, innerHeight);
     addEventListener('resize', resize);
     resize();
     const assets = await loadAssets('/models/', p => loader.setProgress(p * 0.95));
-    await setup3d(assets);
+    await setup3d(assets, signal);
   },
 }).then(mode => {
   document.body.dataset.mode = mode;

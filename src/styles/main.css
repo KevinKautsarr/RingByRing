@@ -140,8 +140,8 @@ body[data-tone='paper'] .chapter__text {
 @keyframes fade-late { to { opacity: 0; visibility: hidden; } }
 
 /* ---- versi gambar statis (tanpa WebGL / aset gagal) */
-.is-static .chapter { height: auto !important; }
-.is-static .chapter__sticky { position: relative; height: auto; min-height: 100vh; overflow: hidden; }
+/* tinggi bab tetap weight × 120vh agar rentang progres (RANGES) tetap berlaku */
+.is-static .chapter__sticky { overflow: hidden; }
 .is-static .chapter__still {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1;
   background: var(--bark);

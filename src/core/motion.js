@@ -13,3 +13,12 @@ export function getMotionConfig({ reducedMotion, isTouch, width }) {
     pixelRatioCap: mobile ? 1.5 : 2,
   };
 }
+
+/**
+ * Inersia scroll (pengganti `scrub: 1`): progres tampilan mengejar progres scroll dengan
+ * konstanta waktu 0.33 s (≈95% dalam 1 s). Tidak pernah melewati target.
+ */
+export function smoothProgress(current, target, dt, tau = 0.33) {
+  const next = current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / tau));
+  return Math.abs(target - next) < 1e-4 ? target : next;
+}

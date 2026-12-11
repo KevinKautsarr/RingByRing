@@ -13,29 +13,33 @@ export function snapProgress(p) {
   return r.start + (r.end - r.start) * restLocal(id);
 }
 
-/** Satu ScrollTrigger untuk seluruh cerita. */
-export function initScroll({ trigger, motion, onProgress }) {
-  const proxy = { p: 0 };
-  let tween = null;
+/**
+ * Satu ScrollTrigger untuk seluruh cerita.
+ * - Normal: `onProgress` menerima progres scroll mentah (inersia ditambahkan di loop render).
+ * - Reduced motion (`scrub === false`): progres di-snap ke titik diam bab; perpindahan bab memakai
+ *   `fade(swap)` (crossfade visual 400 ms dari pemanggil) lalu loncat langsung, tanpa melintasi bab lain.
+ */
+export function initScroll({ trigger, motion, onProgress, fade = swap => swap() }) {
+  const snapped = motion.scrub === false;
+  let current = 0;
+  let ready = false; // ScrollTrigger memanggil onRefresh saat dibuat, sebelum progres awal di-set
+  const emit = p => { current = p; onProgress(p); };
+  function handle(raw) {
+    if (!ready) return;
+    if (!snapped) return emit(raw);
+    const target = snapProgress(raw);
+    if (target === current) return;
+    fade(() => emit(target));
+  }
   const st = ScrollTrigger.create({
     trigger,
     start: 'top top',
     end: 'bottom bottom',
-    scrub: motion.scrub,
-    onUpdate(self) {
-      if (motion.scrub !== false) return onProgress(self.progress);
-      const target = snapProgress(self.progress);
-      if (tween && tween.vars.p === target) return;
-      tween?.kill();
-      tween = gsap.to(proxy, { p: target, duration: 0.4, ease: 'power1.inOut', onUpdate: () => onProgress(proxy.p) });
-    },
+    onUpdate: self => handle(self.progress),
+    onRefresh: self => handle(self.progress),
   });
-  if (motion.scrub === false) {
-    proxy.p = snapProgress(st.progress);
-    onProgress(proxy.p);
-  } else {
-    onProgress(st.progress);
-  }
+  emit(snapped ? snapProgress(st.progress) : st.progress);
+  ready = true;
 
   const yFor = p => st.start + (st.end - st.start) * p;
   return {
@@ -51,7 +55,13 @@ export function initScroll({ trigger, motion, onProgress }) {
         gsap.to(s, { y: 0, duration, ease: 'power2.inOut', onUpdate: () => window.scrollTo(0, s.y), onComplete: resolve });
       });
     },
-    refresh() { ScrollTrigger.refresh(); },
-    get progress() { return st.progress; },
+    refresh() {
+      ScrollTrigger.refresh();
+      handle(st.progress);
+    },
+    /** Progres yang sedang ditampilkan (sudah di-snap saat reduced motion). */
+    get progress() { return current; },
+    /** Untuk test & debug: perlakukan `raw` seolah berasal dari ScrollTrigger. */
+    setRaw: handle,
   };
 }

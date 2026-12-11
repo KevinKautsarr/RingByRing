@@ -65,15 +65,18 @@ export async function boot({ hasWebGL, load, loader, showStatic, timeoutMs = 200
     return 'static';
   }
   let timer;
+  // Promise.race tidak membatalkan load(): sinyal ini memberi tahu pekerjaan yang terlambat agar berhenti.
+  const controller = new AbortController();
   try {
     await Promise.race([
-      load(),
+      load(controller.signal),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), timeoutMs); }),
     ]);
     loader.setProgress(1);
     loader.done();
     return '3d';
   } catch (err) {
+    controller.abort();
     console.warn('[lingkar-waktu] 3D gagal dimuat:', err);
     loader.fail(FAIL_MESSAGE);
     showStatic();

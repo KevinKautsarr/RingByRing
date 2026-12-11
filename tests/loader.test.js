@@ -56,3 +56,21 @@ test('static fallback adds one image per chapter and removes the canvas', () => 
   expect(document.getElementById('scene')).toBeNull();
   expect(document.body.classList.contains('is-static')).toBe(true);
 });
+test('a load that finishes after the timeout is told it was aborted', async () => {
+  vi.useFakeTimers();
+  const loader = fakeLoader();
+  let signal;
+  const load = s => { signal = s; return new Promise(r => setTimeout(r, 30000)); };
+  const result = boot({ hasWebGL: true, load, loader, showStatic: vi.fn(), timeoutMs: 20000 });
+  await vi.advanceTimersByTimeAsync(20001);
+  expect(await result).toBe('static');
+  expect(signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(loader.done).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+test('a failed load is also aborted so late work stops', async () => {
+  let signal;
+  await boot({ hasWebGL: true, load: s => { signal = s; return Promise.reject(new Error('404')); }, loader: fakeLoader(), showStatic: vi.fn() });
+  expect(signal.aborted).toBe(true);
+});
