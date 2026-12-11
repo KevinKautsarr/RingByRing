@@ -94,6 +94,9 @@ export function createStage(canvas, motion) {
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.fov = fitFov(baseFov, camera.aspect);
+      // Desktop: teks di kiri, jadi subjek digeser ±14% lebar ke kanan.
+      if (width >= 768) camera.setViewOffset(width, height, -width * 0.14, 0, width, height);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     },
 

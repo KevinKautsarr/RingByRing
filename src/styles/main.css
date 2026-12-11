@@ -1,2 +1,121 @@
-html, body { margin: 0; height: 100%; background: #1f2a24; }
-#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+@import '@fontsource-variable/fraunces/opsz.css';
+@import '@fontsource-variable/inter/index.css';
+
+:root {
+  --ink: #1f2a24;
+  --paper: #f4efe6;
+  --moss: #5e7c4a;
+  --bark: #6b4a33;
+  --fg: var(--paper);
+  --panel: transparent;
+  --blur: none;
+}
+body[data-tone='ink'] {
+  --fg: var(--ink);
+  --panel: rgba(244, 239, 230, 0.7);
+  --blur: blur(8px);
+}
+
+* { box-sizing: border-box; }
+html { background: var(--ink); }
+body {
+  margin: 0;
+  color: var(--fg);
+  font: 400 18px/1.6 'Inter Variable', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+#story { position: relative; z-index: 1; }
+
+/* ---- bab */
+.chapter { position: relative; }
+.chapter__sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(24px, 6vw, 96px);
+  pointer-events: none;
+}
+.chapter__text {
+  max-width: calc(32ch + 64px);
+  padding: 28px 32px;
+  border-radius: 20px;
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  opacity: 0;
+  will-change: opacity, transform;
+  transition: background-color 0.6s, color 0.6s;
+}
+.chapter__num {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+.chapter h2 {
+  margin: 0 0 16px;
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-weight: 300;
+  font-size: clamp(56px, 7vw, 88px);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+.chapter__body { margin: 0; max-width: 32ch; }
+body[data-tone='paper'] .chapter__text { text-shadow: 0 1px 12px rgba(31, 42, 36, 0.45); }
+
+/* ---- navigasi bab */
+.nav { position: fixed; right: clamp(12px, 2.5vw, 32px); top: 50%; transform: translateY(-50%); z-index: 2; }
+.nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nav__dot {
+  width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: grid; place-items: center; color: var(--fg);
+}
+.nav__dot::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: 0.85;
+  transition: transform 0.3s, opacity 0.3s, background-color 0.3s;
+}
+.nav__dot[aria-current='step']::before { background: currentColor; opacity: 1; transform: scale(1.35); }
+.nav__dot:hover::before { opacity: 1; }
+.nav__dot:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 50%; }
+
+/* ---- petunjuk gulir */
+.scroll-hint {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 14px; letter-spacing: 0.06em; color: var(--fg);
+}
+.scroll-hint svg { animation: nudge 1.8s ease-in-out infinite; }
+.scroll-hint[hidden] { display: none; }
+@keyframes nudge { 50% { transform: translateY(6px); } }
+
+/* ---- tombol ulang */
+.restart {
+  position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 2;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(31, 42, 36, 0.15);
+  background: rgba(244, 239, 230, 0.85); color: var(--ink);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font: 500 15px/1 'Inter Variable', system-ui, sans-serif; cursor: pointer;
+  animation: rise 0.5s ease-out;
+}
+.restart:hover { background: var(--paper); }
+.restart:focus-visible { outline: 2px solid var(--moss); outline-offset: 3px; }
+.restart[hidden] { display: none; }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+@media (max-width: 767px) {
+  .chapter__sticky { align-items: flex-end; padding: 0 16px 96px; }
+  .chapter__text { padding: 20px 22px; max-width: none; }
+  .nav { right: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint svg, .restart { animation: none; }
+  .chapter__text { transition: none; }
+}

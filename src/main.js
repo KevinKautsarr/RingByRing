@@ -1,5 +1,6 @@
 import './styles/main.css';
 import { Group, Timer } from 'three';
+import { CHAPTERS } from './core/chapters.js';
 import { getSceneState } from './core/sceneState.js';
 import { sampleCamera } from './core/cameraPath.js';
 import { getMotionConfig } from './core/motion.js';
@@ -13,38 +14,89 @@ import { createSky } from './scene/sky.js';
 import { createFauna } from './scene/fauna.js';
 import { createAmbient } from './scene/ambient.js';
 import { applyWind, windUniforms } from './scene/wind.js';
+import { renderChapters, applyTextState } from './ui/story.js';
+import { initScroll } from './ui/scroll.js';
+import { createProgressNav } from './ui/progressNav.js';
+import { createScrollHint } from './ui/scrollHint.js';
+import { createRestartButton } from './ui/restartButton.js';
 
-const canvas = document.getElementById('scene');
+history.scrollRestoration = 'auto';
+
 const motion = getMotionConfig({
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   isTouch: matchMedia('(pointer: coarse)').matches,
   width: innerWidth,
 });
+
+// ---- lapisan cerita (DOM) dulu: teks tetap terbaca walau 3D gagal
+const storyEl = document.getElementById('story');
+const sections = renderChapters(storyEl, CHAPTERS);
+const ui = document.body;
+const hint = createScrollHint(ui);
+let scroll = null;
+const nav = createProgressNav(ui, CHAPTERS, { onSelect: i => scroll?.scrollToChapter(i) });
+const restart = createRestartButton(ui, {
+  async onRestart() {
+    await scroll.scrollToTop(motion.reducedMotion ? 0 : 2.5);
+    sections[0].querySelector('h2').focus({ preventScroll: true });
+  },
+});
+
+let progress = 0;
+scroll = initScroll({ trigger: storyEl, motion, onProgress: p => { progress = p; } });
+
+// ---- 3D
+const canvas = document.getElementById('scene');
 const stage = createStage(canvas, motion);
 const ambient = createAmbient(motion);
 const resize = () => stage.resize(innerWidth, innerHeight);
 addEventListener('resize', resize);
 resize();
 
-let progress = 0;
+const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+if (motion.parallax) {
+  addEventListener('pointermove', e => {
+    pointer.x = (e.clientX / innerWidth) * 2 - 1;
+    pointer.y = (e.clientY / innerHeight) * 2 - 1;
+  });
+}
+
 let debug = null;
 let island = null;
 let environment = null;
 const controllers = [];
 const animated = [];
 const timer = new Timer();
+let running = false;
 
 function frame(now) {
+  if (document.hidden) { running = false; return; }
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.1);
   const t = timer.getElapsed();
   const state = getSceneState(progress);
 
+  applyTextState(sections, state);
+  nav.setActive(state.chapter.index);
+  hint.update(progress);
+  restart.update(progress);
+
   stage.setPalette(state.palette);
   stage.setAtmosphere(state.atmosphere, state.shadowTint);
   stage.setLightning(state.lightning);
   stage.setSeedGlow(state.undergroundDetail, state.palette.accent);
-  stage.setCamera(sampleCamera(progress), ambient.cameraIdle(t));
+
+  // kamera: jalur + ayunan idle + parallax mouse (±0.15) + guncangan petir (0.03)
+  const idle = ambient.cameraIdle(t);
+  pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 4);
+  pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 4);
+  const shake = motion.shake ? 0.03 * state.lightning : 0;
+  stage.setCamera(sampleCamera(progress), [
+    idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
+    idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
+    idle[2],
+  ]);
+
   if (island) island.position.y = ambient.islandOffset(t);
   windUniforms.uWind.value = motion.reducedMotion ? 0 : state.atmosphere.wind;
   windUniforms.uTime.value = t;
@@ -56,6 +108,13 @@ function frame(now) {
   debug?.update(state);
   requestAnimationFrame(frame);
 }
+function start() {
+  if (running || document.hidden) return;
+  running = true;
+  timer.reset?.();
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', start);
 
 loadAssets('/models/').then(async assets => {
   island = new Group();
@@ -93,8 +152,16 @@ loadAssets('/models/').then(async assets => {
 
   if (new URLSearchParams(location.search).has('debug')) {
     const { createDebugPanel } = await import('./debug/panel.js');
-    debug = createDebugPanel({ renderer: stage.renderer, onProgress: p => { progress = p; } });
-    window.__lingkar = { setProgress: p => { progress = p; debug.setProgress(p); }, stage };
+    const jump = p => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      window.scrollTo(0, p * max);
+      progress = p;
+    };
+    debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage };
   }
-  requestAnimationFrame(frame);
+
+  scroll.refresh();
+  progress = scroll.progress;
+  start();
 });
