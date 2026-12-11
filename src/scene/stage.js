@@ -3,6 +3,7 @@ import {
   PerspectiveCamera, PointLight, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { fitFov } from '../core/cameraPath.js';
+import { lerpHex } from '../core/color.js';
 
 const DEG = Math.PI / 180;
 const SUN_DISTANCE = 20;
@@ -17,7 +18,7 @@ export function createStage(canvas, motion) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
 
@@ -54,14 +55,14 @@ export function createStage(canvas, motion) {
     setPalette(palette) {
       scene.background.set(palette.skyBottom);
       scene.fog.color.set(palette.skyBottom);
-      hemi.color.set(palette.skyTop);
+      hemi.color.set(lerpHex(palette.skyTop, '#ffffff', 0.35));
     },
 
     setAtmosphere(a, shadowTint) {
       sun.position.copy(sunDirection(a.sunElev, a.sunAzim)).multiplyScalar(SUN_DISTANCE);
       sun.color.set(a.sunColor);
       sun.intensity = a.sunIntensity * 2;
-      hemiBase = 0.45 + a.hemiIntensity * 1.5;
+      hemiBase = 0.75 + a.hemiIntensity * 1.3;
       hemi.groundColor.set(shadowTint);
       hemi.intensity = hemiBase + lightning * 3;
       scene.fog.near = a.fogNear;

@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import { scatterOnDisc } from '../src/core/scatter.js';
+import { createEnvironment } from '../src/scene/environment.js';
+import { createAmbient } from '../src/scene/ambient.js';
+import { getMotionConfig } from '../src/core/motion.js';
+import { snapshot } from './fakes.js';
+import { stateAt } from './helpers.js';
+
+const desktopMotion = getMotionConfig({ reducedMotion: false, isTouch: false, width: 1440 });
+const box = name => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial()), { name });
+
+function fakeEnvAssets() {
+  const environment = new THREE.Group();
+  const flower = new THREE.Group();
+  flower.name = 'Flower';
+  flower.add(box('Flower_1'), box('Flower_2'));
+  environment.add(box('GrassTuft'), flower, box('Pebble'), box('Worm'));
+  for (let i = 0; i < 6; i++) environment.add(box(`Bush_0${i}`), box(`BuriedStone_0${i}`), box(`Cloud_0${i}`));
+  for (let i = 0; i < 5; i++) environment.add(box(`FloatRock_0${i}`));
+  for (let i = 0; i < 4; i++) environment.add(box(`OldRoot_0${i}`));
+  for (let i = 0; i < 3; i++) environment.add(box(`FarIsland_0${i}`));
+  return { environment };
+}
+
+// --- scatter
+test('deterministic and inside the ring', () => {
+  const a = scatterOnDisc({ count: 450, radius: 3.8, minRadius: 0.4, seed: 11 });
+  expect(a).toEqual(scatterOnDisc({ count: 450, radius: 3.8, minRadius: 0.4, seed: 11 }));
+  for (const p of a) {
+    const r = Math.hypot(p.x, p.z);
+    expect(r).toBeGreaterThanOrEqual(0.4);
+    expect(r).toBeLessThanOrEqual(3.8);
+  }
+});
+test('respects avoid circle', () => {
+  const pts = scatterOnDisc({ count: 450, radius: 3.8, minRadius: 0.4, seed: 11, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  expect(pts.every(p => Math.hypot(p.x - 0.6, p.z - 1.2) >= 0.5)).toBe(true);
+  expect(pts).toHaveLength(450);
+});
+test('keeps out of the cutaway wedge', () => {
+  const pts = scatterOnDisc({ count: 450, radius: 3.8, minRadius: 0.4, seed: 11, excludeAngle: [45, 135] });
+  for (const p of pts) {
+    const deg = (Math.atan2(p.z, p.x) * 180) / Math.PI;
+    expect(deg > 45 && deg < 135).toBe(false);
+  }
+});
+
+// --- environment
+test('instance counts', () => {
+  const env = createEnvironment(new THREE.Scene(), fakeEnvAssets(), desktopMotion);
+  expect([env.groups.grass.count, env.groups.flowers.count, env.groups.pebbles.count]).toEqual([450, 80, 60]);
+});
+test('flowers follow flowerScale, underground follows chapter', () => {
+  const assets = fakeEnvAssets();
+  const env = createEnvironment(new THREE.Scene(), assets, desktopMotion);
+  env.apply(stateAt('dingin', 0.5));
+  expect(env.groups.flowers.visible).toBe(false);
+  env.apply(stateAt('panas', 0.5));
+  expect(env.groups.flowers.visible).toBe(true);
+  env.apply(stateAt('biji', 0.5));
+  expect(assets.environment.getObjectByName('Worm').visible).toBe(true);
+  env.apply(stateAt('semi', 0.5));
+  expect(assets.environment.getObjectByName('Worm').visible).toBe(false);
+});
+test('apply is history-independent', () => {
+  const a = fakeEnvAssets(), b = fakeEnvAssets();
+  createEnvironment(new THREE.Scene(), a, desktopMotion).apply(stateAt('dingin', 0.5));
+  const eb = createEnvironment(new THREE.Scene(), b, desktopMotion);
+  eb.apply(stateAt('semi', 0.5));
+  eb.apply(stateAt('dingin', 0.5));
+  expect(snapshot(b)).toEqual(snapshot(a));
+});
+
+// --- ambient
+test('reduced motion freezes island and camera idle', () => {
+  const a = createAmbient({ reducedMotion: true });
+  expect(a.islandOffset(1.7)).toBe(0);
+  expect(a.cameraIdle(3.2)).toEqual([0, 0, 0]);
+  expect(a.cloudSpeed(1)).toBeCloseTo(0.25);
+});
+test('island bob amplitude and period', () => {
+  const a = createAmbient({ reducedMotion: false });
+  expect(a.islandOffset(1.5)).toBeCloseTo(0.05, 3);
+  expect(a.islandOffset(6)).toBeCloseTo(a.islandOffset(0), 6);
+});

@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, Quaternion, Vector3 } from 'three';
 import { lerpHex } from '../core/color.js';
 import { CHAPTERS } from '../core/chapters.js';
 
@@ -44,9 +44,24 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
 
   seed.position.set(...SEED_POS);
 
+  // Ayunan angin pada cabang utama: rotasi kecil di atas orientasi aslinya (spec §13.4).
+  const level1 = branches.filter(b => b.level === 1).map(b => ({ o: b.o, base: b.o.quaternion.clone() }));
+  const swayQ = new Quaternion();
+  const swayAxis = new Vector3(1, 0, 0);
+  let wind = 0;
+
   return {
+    /** Gerak berbasis waktu (tidak memengaruhi apply). */
+    update(t) {
+      level1.forEach(({ o, base }, i) => {
+        swayQ.setFromAxisAngle(swayAxis, Math.sin(t * 1.1 + i * 1.7) * wind * (Math.PI / 180));
+        o.quaternion.copy(base).multiply(swayQ);
+      });
+    },
+
     apply(state) {
       const { growth, chapter } = state;
+      wind = state.atmosphere?.wind ?? 0;
 
       // --- pohon
       trunk.scale.setScalar(lerp(0.05, 1, growth));
