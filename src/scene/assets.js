@@ -1,0 +1,38 @@
+import { LoadingManager } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+const EARLY = ['terrain', 'environment', 'seed', 'sprout', 'tree'];
+const LATE = ['log', 'critters'];
+
+function prepare(root) {
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) o.material.flatShading = true;
+    }
+  });
+  return root;
+}
+
+/**
+ * Memuat aset 3D. Resolve setelah aset utama siap; `late` memuat batang tumbang & makhluk
+ * di latar belakang (spec §14.2).
+ */
+export function loadAssets(baseUrl = '/models/', onProgress = () => {}) {
+  const draco = new DRACOLoader().setDecoderPath('/draco/');
+  const make = manager => new GLTFLoader(manager).setDRACOLoader(draco);
+  const load = (loader, name) => loader.loadAsync(`${baseUrl}${name}.glb`).then(g => [name, prepare(g.scene)]);
+
+  const manager = new LoadingManager();
+  manager.onProgress = (_url, loaded, total) => onProgress(total ? loaded / total : 0);
+  const early = make(manager);
+
+  return Promise.all(EARLY.map(n => load(early, n))).then(entries => {
+    onProgress(1);
+    const lateLoader = make(new LoadingManager());
+    const late = Promise.all(LATE.map(n => load(lateLoader, n))).then(Object.fromEntries);
+    return { ...Object.fromEntries(entries), late };
+  });
+}
