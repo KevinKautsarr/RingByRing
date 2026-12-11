@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import { createHabitatController } from '../src/scene/habitatController.js';
+import { createParticles } from '../src/scene/particles.js';
+import { snapshot } from './fakes.js';
+import { stateAt } from './helpers.js';
+
+const mesh = name => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), { name });
+
+function fakeHabitat() {
+  const log = new THREE.Group();
+  log.add(mesh('Log'), mesh('Stump'));
+  for (let i = 0; i < 10; i++) log.add(mesh(`Moss_${String(i).padStart(2, '0')}`));
+  for (let i = 0; i < 7; i++) log.add(mesh(`Mushroom_${String(i).padStart(2, '0')}`));
+  const critters = new THREE.Group();
+  critters.add(mesh('Bird'), mesh('Beetle'), mesh('Snail'));
+  const seed = new THREE.Group();
+  seed.add(mesh('Seed_L'), mesh('Seed_R'));
+  return { log, critters, seed };
+}
+
+test('habitat hidden outside rumah, grows inside', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController(a);
+  h.apply(stateAt('dingin', 0.5));
+  expect(a.log.getObjectByName('Log').parent.visible).toBe(false);
+  h.apply(stateAt('rumah', 0.9));
+  expect(a.log.visible).toBe(true);
+  expect(a.log.getObjectByName('Mushroom_06').scale.x).toBeCloseTo(1, 1);
+  expect(a.log.getObjectByName('Moss_00').scale.x).toBeCloseTo(1, 1);
+});
+test('mushrooms grow staggered', () => {
+  const a = fakeHabitat();
+  createHabitatController(a).apply(stateAt('rumah', 0.25));
+  expect(a.log.getObjectByName('Mushroom_00').scale.x).toBeGreaterThan(a.log.getObjectByName('Mushroom_06').scale.x);
+});
+test('a new seed drops near the end', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController(a);
+  h.apply(stateAt('rumah', 0.5));
+  expect(h.newSeed.visible).toBe(false);
+  h.apply(stateAt('rumah', 0.7));
+  expect(h.newSeed.visible).toBe(true);
+  expect(h.newSeed.position.y).toBeCloseTo(0.05, 3);
+});
+test('apply is history-independent', () => {
+  const a = fakeHabitat(), b = fakeHabitat();
+  createHabitatController(a).apply(stateAt('rumah', 0.3));
+  const hb = createHabitatController(b);
+  hb.apply(stateAt('rumah', 0.9));
+  hb.apply(stateAt('rumah', 0.3));
+  expect(snapshot({ log: b.log })).toEqual(snapshot({ log: a.log }));
+});
+test('particle count follows density and budget', () => {
+  const p = createParticles(new THREE.Scene(), { max: 600 });
+  p.apply(stateAt('dingin', 0.5));
+  expect(p.mesh.count).toBe(600);
+  p.apply(stateAt('rumah', 0.5));
+  expect(p.mesh.count).toBe(240);
+  p.apply(stateAt('panas', 0.5));
+  expect(p.mesh.count).toBe(0);
+});
+test('particles take colour from the chapter', () => {
+  const p = createParticles(new THREE.Scene(), { max: 100 });
+  p.apply(stateAt('gugur', 0.5));
+  expect('#' + p.mesh.material.color.getHexString()).toBe('#d9822b');
+  p.apply(stateAt('dingin', 0.5));
+  expect(p.mesh.material.color.getHexString()).toBe('f7f9fb');
+});
+test('particles with zero budget stay empty', () => {
+  const p = createParticles(new THREE.Scene(), { max: 0 });
+  p.apply(stateAt('dingin', 0.5));
+  p.update(0.016, 1);
+  expect(p.mesh.count).toBe(0);
+});

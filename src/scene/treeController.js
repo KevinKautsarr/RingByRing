@@ -2,24 +2,11 @@ import { Color } from 'three';
 import { lerpHex } from '../core/color.js';
 import { CHAPTERS } from '../core/chapters.js';
 
-const clamp01 = v => Math.min(1, Math.max(0, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const backOut = t => {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const s = 1.70158;
-  const u = t - 1;
-  return 1 + (s + 1) * u * u * u + s * u * u;
-};
+import { backOut, clamp01, hash01, lerp } from '../core/easing.js';
+
 const IDX = Object.fromEntries(CHAPTERS.map((c, i) => [c.id, i]));
 const SEED_POS = [0, -0.5, 0];
 const SNOW = '#F7F9FB';
-
-/** Hash deterministik 0–1 dari indeks (variasi warna daun tetap sama setiap kali). */
-const hash01 = i => {
-  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
 
 function collect(root, prefix) {
   const out = [];

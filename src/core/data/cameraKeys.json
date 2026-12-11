@@ -8,6 +8,6 @@
   { "id": "gugur",   "at": 0.608696, "hold": 0.034783, "position": [-11, 2.5, -4.5],  "target": [0, 3, 0],      "fov": 35 },
   { "id": "dingin",  "at": 0.695652, "hold": 0.034783, "position": [0, 13, 9.5],      "target": [0, 2.5, 0],    "fov": 35 },
   { "id": "tumbang", "at": 0.804348, "hold": 0.052174, "position": [6, 2, 8],         "target": [-1, 2, 0],     "fov": 45 },
-  { "id": "rumah",   "at": 0.895652, "hold": 0.052174, "position": [-2.5, 0.6, 1.8],  "target": [-2.5, 0.3, 0], "fov": 35 },
+  { "id": "rumah",   "at": 0.895652, "hold": 0.052174, "position": [-1.6, 1.1, 3.4],  "target": [-2.4, 0.35, 0], "fov": 35 },
   { "id": "akhir",   "at": 1,        "hold": 0.104348, "position": [0, 2.5, 9],       "target": [0, 0.5, 0],    "fov": 35 }
 ]
