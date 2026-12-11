@@ -62,3 +62,9 @@ test('fallen leaves pile up in autumn and get covered by snow', () => {
   expect(stateAt('gugur', 0.9).leafLitter).toBeGreaterThan(stateAt('gugur', 0.5).leafLitter);
   expect(stateAt('dingin', 0.6).leafLitter).toBe(0);
 });
+
+test('epilogue fades in late in the last chapter', () => {
+  expect(stateAt('rumah', 0.3).epilogue).toBe(0);
+  expect(stateAt('rumah', 0.9).epilogue).toBe(1);
+  expect(stateAt('dingin', 0.9).epilogue).toBe(0);
+});

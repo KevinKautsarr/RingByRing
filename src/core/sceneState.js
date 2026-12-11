@@ -201,5 +201,7 @@ export function getSceneState(progress) {
     butterflies: id === 'semi' || id === 'panas',
     undergroundDetail,
     textVisible: textVisibleOf(id, l),
+    // epilog "Full Circle": muncul setelah teks bab terakhir memudar, bertahan sampai akhir
+    epilogue: id === 'rumah' ? clamp01((l - 0.55) / 0.12) : 0,
   };
 }

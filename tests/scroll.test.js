@@ -38,3 +38,9 @@ test('normal motion passes raw progress through', () => {
   expect(seen.at(-1)).toBe(0.4);
   expect(s.progress).toBe(0.4);
 });
+
+test('reduced motion has a second rest point in the last chapter that shows the epilogue', async () => {
+  const { getSceneState } = await import('../src/core/sceneState.js');
+  expect(getSceneState(snapProgress(0.9)).epilogue).toBe(0);
+  expect(getSceneState(snapProgress(0.99)).epilogue).toBe(1);
+});

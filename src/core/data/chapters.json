@@ -1,12 +1,12 @@
 [
-  { "id": "intro", "title": "Lingkar Waktu", "body": "Setiap hutan dimulai dari sesuatu yang bisa kau genggam.", "weight": 1 },
-  { "id": "biji", "title": "Biji", "body": "Di bawah tanah, sebuah janji menunggu hujan.", "weight": 1 },
-  { "id": "tunas", "title": "Tunas", "body": "Ia memilih cahaya, tanpa pernah melihatnya.", "weight": 1 },
-  { "id": "tumbuh", "title": "Tumbuh", "body": "Tahun demi tahun, ia menulis lingkarannya sendiri.", "weight": 1.5 },
-  { "id": "semi", "title": "Musim Semi", "body": "Bunga pertama: tanda ia sudah dewasa.", "weight": 1 },
-  { "id": "panas", "title": "Musim Panas", "body": "Teduhnya menjadi rumah bagi yang lewat.", "weight": 1 },
-  { "id": "gugur", "title": "Musim Gugur", "body": "Ia belajar melepaskan.", "weight": 1 },
-  { "id": "dingin", "title": "Musim Dingin", "body": "Diam bukan berarti berhenti.", "weight": 1 },
-  { "id": "tumbang", "title": "Tumbang", "body": "Suatu malam, badai datang menjemputnya.", "weight": 1.5 },
-  { "id": "rumah", "title": "Rumah Baru", "body": "Yang tumbang tidak hilang. Ia menjadi rumah.", "weight": 1.5 }
+  { "id": "intro", "title": "Rings of Time", "body": "Every forest begins with something you could hold in your hand.", "weight": 1 },
+  { "id": "biji", "title": "The Seed", "body": "Beneath the soil, a promise waits for rain.", "weight": 1 },
+  { "id": "tunas", "title": "The Sprout", "body": "It reaches for the light without ever having seen it.", "weight": 1 },
+  { "id": "tumbuh", "title": "Growing", "body": "Year after year, it writes its own rings.", "weight": 1.5 },
+  { "id": "semi", "title": "Spring", "body": "The first blossoms: a sign it has come of age.", "weight": 1 },
+  { "id": "panas", "title": "Summer", "body": "Its shade becomes a home for everyone passing by.", "weight": 1 },
+  { "id": "gugur", "title": "Autumn", "body": "It learns to let go, one leaf at a time.", "weight": 1 },
+  { "id": "dingin", "title": "Winter", "body": "Stillness is not the same as stopping.", "weight": 1 },
+  { "id": "tumbang", "title": "The Fall", "body": "One night, the storm came for it.", "weight": 1.5 },
+  { "id": "rumah", "title": "A New Home", "body": "What falls is not lost. It becomes a home.", "weight": 1.5 }
 ]

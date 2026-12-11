@@ -1,13 +1,13 @@
 const RINGS = 5;
 const NS = 'http://www.w3.org/2000/svg';
-export const FAIL_MESSAGE = 'Gagal memuat adegan 3D. Menampilkan versi gambar.';
+export const FAIL_MESSAGE = "Couldn't load the 3D scene. Showing the illustrated version.";
 
 /** Layar muat: lingkaran lingkar-tahun yang tergambar sesuai progres (spec §5). */
 export function createLoader(root) {
   const el = document.createElement('div');
   el.className = 'loader';
   el.setAttribute('role', 'progressbar');
-  el.setAttribute('aria-label', 'Memuat adegan');
+  el.setAttribute('aria-label', 'Loading the scene');
   el.setAttribute('aria-valuemin', '0');
   el.setAttribute('aria-valuemax', '100');
   el.setAttribute('aria-valuenow', '0');
@@ -87,16 +87,16 @@ export async function boot({ hasWebGL, load, loader, showStatic, timeoutMs = 200
 }
 
 const ALT = {
-  intro: 'Pulau kecil melayang di langit senja, kosong dan sunyi.',
-  biji: 'Potongan tanah memperlihatkan sebutir biji bercahaya di dalamnya.',
-  tunas: 'Tunas kecil dengan dua daun muncul dari tanah.',
-  tumbuh: 'Pohon muda tumbuh tinggi di tengah pulau.',
-  semi: 'Pohon rimbun dengan bunga merah muda di musim semi.',
-  panas: 'Pohon hijau pekat di bawah langit biru musim panas.',
-  gugur: 'Daun jingga dan merah berguguran dari pohon.',
-  dingin: 'Pohon gundul di pulau yang tertutup salju.',
-  tumbang: 'Pohon roboh diterpa badai di malam hari.',
-  rumah: 'Batang tumbang berlumut ditumbuhi jamur, dengan biji baru di dekatnya.',
+  intro: 'A small island floating in a dusk sky, empty and quiet.',
+  biji: 'A cutaway of the soil reveals a single glowing seed.',
+  tunas: 'A small sprout with two leaves breaks through the soil.',
+  tumbuh: 'A young tree grows tall in the middle of the island.',
+  semi: 'A leafy tree covered in pink spring blossoms.',
+  panas: 'A deep green tree under a blue summer sky.',
+  gugur: 'Orange and red leaves falling from the tree.',
+  dingin: 'A bare tree on a snow-covered island.',
+  tumbang: 'The tree crashing down in a storm at night.',
+  rumah: 'The fallen trunk, covered in moss and mushrooms, with a new seed beside it.',
 };
 
 /** Versi tanpa WebGL: satu gambar render per bab, canvas dihapus. */

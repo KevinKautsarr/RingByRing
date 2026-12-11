@@ -158,3 +158,50 @@ body[data-tone='paper'] .chapter__text {
   background: radial-gradient(ellipse at 50% 60%, #2b211b 0%, var(--ink) 70%);
 }
 .curtain.is-active { pointer-events: auto; }
+
+/* ---- epilog "Full Circle" (akhir bab terakhir) */
+.epilogue {
+  position: absolute;
+  left: clamp(24px, 6vw, 96px);
+  top: 50%;
+  translate: 0 -50%;
+  max-width: calc(44ch + 64px);
+  padding: 32px 36px;
+  border-radius: 20px;
+  background: rgba(31, 42, 36, 0.66);
+  color: var(--paper);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  will-change: opacity, transform;
+}
+.epilogue h2 { font-size: clamp(44px, 5vw, 68px); margin-bottom: 18px; }
+.epilogue__body p { margin: 0 0 14px; max-width: 44ch; }
+.epilogue__stages {
+  list-style: none; margin: 22px 0 18px; padding: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0;
+  font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+}
+.epilogue__stage { display: flex; align-items: center; gap: 6px; }
+.epilogue__stage:not(:last-child)::after {
+  content: ''; width: 12px; height: 1px; margin: 0 7px; background: currentColor; opacity: 0.45;
+}
+.epilogue__stage:last-child::after {
+  content: '↺'; margin-left: 10px; font-size: 15px; opacity: 0.8; text-transform: none;
+}
+.epilogue__dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #c9a46a; }
+.epilogue__stage:last-child .epilogue__dot { background: #c9a46a; }
+.epilogue__closing {
+  margin: 0;
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-style: italic; font-size: 19px; line-height: 1.45; max-width: 40ch;
+  color: #e8d3a8;
+}
+.epilogue.is-active { pointer-events: auto; }
+.is-static .chapter__sticky:has(.epilogue.is-active) .chapter__text { opacity: 0 !important; }
+@media (max-width: 767px) {
+  .epilogue { left: 16px; right: 16px; top: auto; bottom: 88px; translate: none; padding: 22px 22px; max-width: none; }
+  .epilogue h2 { font-size: 40px; }
+  .epilogue__body p { font-size: 14px; margin-bottom: 10px; }
+  .epilogue__closing { font-size: 16px; }
+}

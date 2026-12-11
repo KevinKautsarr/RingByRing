@@ -10,7 +10,7 @@ test('falls back when assets fail', async () => {
   const loader = fakeLoader();
   const show = vi.fn();
   expect(await boot({ hasWebGL: true, load: () => Promise.reject(new Error('404')), loader, showStatic: show })).toBe('static');
-  expect(loader.fail).toHaveBeenCalledWith('Gagal memuat adegan 3D. Menampilkan versi gambar.');
+  expect(loader.fail).toHaveBeenCalledWith("Couldn't load the 3D scene. Showing the illustrated version.");
   expect(show).toHaveBeenCalled();
 });
 test('no WebGL goes straight to static', async () => {
@@ -52,7 +52,7 @@ test('static fallback adds one image per chapter and removes the canvas', () => 
   const imgs = document.querySelectorAll('.chapter img');
   expect(imgs).toHaveLength(10);
   expect(imgs[6].getAttribute('src')).toBe('/stills/gugur.webp');
-  expect(imgs[6].getAttribute('alt')).toContain('Musim Gugur');
+  expect(imgs[6].getAttribute('alt')).toContain('Autumn');
   expect(document.getElementById('scene')).toBeNull();
   expect(document.body.classList.contains('is-static')).toBe(true);
 });

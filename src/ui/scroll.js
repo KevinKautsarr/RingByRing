@@ -6,11 +6,15 @@ gsap.registerPlugin(ScrollTrigger);
 
 const RANGES = chapterRanges();
 // Titik "diam" tiap bab saat reduced-motion: tengah bab, kecuali bab tepi yang teksnya di [0, 0.4].
-const restLocal = id => (id === 'intro' || id === 'rumah' ? 0.2 : 0.5);
+// Bab terakhir punya titik diam kedua (0.85) untuk epilog.
+const restLocal = (id, l) => {
+  if (id === 'rumah') return l >= 0.6 ? 0.85 : 0.2;
+  return id === 'intro' ? 0.2 : 0.5;
+};
 export function snapProgress(p) {
-  const { index, id } = getChapterState(p);
+  const { index, id, local } = getChapterState(p);
   const r = RANGES[index];
-  return r.start + (r.end - r.start) * restLocal(id);
+  return r.start + (r.end - r.start) * restLocal(id, local);
 }
 
 /**

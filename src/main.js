@@ -14,7 +14,8 @@ import { createSky } from './scene/sky.js';
 import { createFauna } from './scene/fauna.js';
 import { createAmbient } from './scene/ambient.js';
 import { applyWind, windUniforms } from './scene/wind.js';
-import { renderChapters, applyTextState } from './ui/story.js';
+import { renderChapters, renderEpilogue, applyTextState } from './ui/story.js';
+import EPILOGUE from './core/data/epilogue.json';
 import { initScroll } from './ui/scroll.js';
 import { createProgressNav } from './ui/progressNav.js';
 import { createScrollHint } from './ui/scrollHint.js';
@@ -33,6 +34,7 @@ const motion = getMotionConfig({
 // ---- lapisan cerita (DOM) dulu: teks tetap terbaca walau 3D gagal
 const storyEl = document.getElementById('story');
 const sections = renderChapters(storyEl, CHAPTERS);
+const epilogue = renderEpilogue(sections.at(-1), EPILOGUE);
 const ui = document.body;
 const hint = createScrollHint(ui);
 let scroll = null;
@@ -76,7 +78,9 @@ scroll = initScroll({
     if (!isStatic) return;
     progress = p;
     // Mode gambar statis: tidak ada loop render, jadi UI diperbarui langsung dari scroll.
-    nav.setActive(getSceneState(p).chapter.index);
+    const s = getSceneState(p);
+    nav.setActive(s.chapter.index);
+    applyTextState([], s, epilogue);
     hint.update(p);
     restart.update(p);
   },
@@ -113,7 +117,7 @@ function frame(now) {
   progress = motion.reducedMotion ? targetProgress : smoothProgress(progress, targetProgress, dt);
   const state = getSceneState(progress);
 
-  applyTextState(sections, state);
+  applyTextState(sections, state, epilogue);
   nav.setActive(state.chapter.index);
   hint.update(progress);
   restart.update(progress);

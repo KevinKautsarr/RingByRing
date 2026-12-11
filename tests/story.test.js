@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import chapters from '../src/core/data/chapters.json';
-import { renderChapters, applyTextState } from '../src/ui/story.js';
+import { renderChapters, renderEpilogue, applyTextState } from '../src/ui/story.js';
+import epilogue from '../src/core/data/epilogue.json';
 import { createProgressNav } from '../src/ui/progressNav.js';
 import { createScrollHint } from '../src/ui/scrollHint.js';
 import { createRestartButton } from '../src/ui/restartButton.js';
@@ -12,7 +13,7 @@ test('renders 10 chapters with numbering and exact copy', () => {
   const els = renderChapters(document.body, chapters);
   expect(els).toHaveLength(10);
   expect(els[3].querySelector('.chapter__num').textContent).toBe('04 / 10');
-  expect(els[0].querySelector('h2').textContent).toBe('Lingkar Waktu');
+  expect(els[0].querySelector('h2').textContent).toBe('Rings of Time');
   expect(els[3].style.height).toBe('180vh');
   expect(els[0].querySelector('h2').getAttribute('tabindex')).toBe('-1');
 });
@@ -33,14 +34,14 @@ test('progress nav marks active chapter and reports clicks', () => {
   expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
   document.querySelectorAll('.nav__dot')[7].click();
   expect(onSelect).toHaveBeenCalledWith(7);
-  expect(document.querySelectorAll('.nav__dot')[7].getAttribute('aria-label')).toContain('Musim Dingin');
+  expect(document.querySelectorAll('.nav__dot')[7].getAttribute('aria-label')).toContain('Winter');
 });
 test('scroll hint hides after first scroll and stays hidden', () => {
   const h = createScrollHint(document.body);
   const el = document.querySelector('.scroll-hint');
   h.update(0);
   expect(el.hidden).toBe(false);
-  expect(el.textContent).toContain('Gulir untuk memulai');
+  expect(el.textContent).toContain('Scroll to begin');
   h.update(0.05);
   expect(el.hidden).toBe(true);
   h.update(0);
@@ -54,7 +55,7 @@ test('restart button appears at the end and restarts', () => {
   expect(btn.hidden).toBe(true);
   r.update(0.98);
   expect(btn.hidden).toBe(false);
-  expect(btn.textContent).toContain('Ulangi dari awal');
+  expect(btn.textContent).toContain('Start again');
   btn.click();
   expect(onRestart).toHaveBeenCalled();
 });
@@ -81,4 +82,25 @@ test('curtain element is decorative and starts hidden', async () => {
   expect(el.style.opacity).toBe('1');
   await c.reveal(10);
   expect(el.style.opacity).toBe('0');
+});
+
+test('epilogue sums up the journey and shows only at the very end', () => {
+  const els = renderChapters(document.body, chapters);
+  const ep = renderEpilogue(els.at(-1), epilogue);
+  expect(ep.querySelector('h2').textContent).toBe('Full Circle');
+  expect(ep.querySelectorAll('.epilogue__stage').length).toBe(6);
+  expect(ep.textContent).toContain('Seed');
+  applyTextState(els, stateAt('rumah', 0.2), ep);
+  expect(ep.style.opacity).toBe('0');
+  expect(ep.getAttribute('aria-hidden')).toBe('true');
+  applyTextState(els, stateAt('rumah', 0.9), ep);
+  expect(ep.style.opacity).toBe('1');
+  expect(ep.getAttribute('aria-hidden')).toBe('false');
+  // teks "A New Home" sudah memudar saat epilog tampil
+  expect(els.at(-1).querySelector('.chapter__text').style.opacity).toBe('0');
+});
+test('all chapter copy is English', () => {
+  expect(chapters.map(c => c.title)).toEqual([
+    'Rings of Time', 'The Seed', 'The Sprout', 'Growing', 'Spring', 'Summer', 'Autumn', 'Winter', 'The Fall', 'A New Home',
+  ]);
 });
