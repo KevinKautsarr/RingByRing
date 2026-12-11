@@ -67,7 +67,12 @@ body {
   outline: none;
 }
 .chapter__body { margin: 0; max-width: 32ch; }
-body[data-tone='paper'] .chapter__text { text-shadow: 0 1px 12px rgba(31, 42, 36, 0.45); }
+/* teks terang (intro, biji, tumbang): panel gelap agar kontras ≥ 4.5:1 walau langit badai cerah */
+body[data-tone='paper'] .chapter__text {
+  background: rgba(31, 42, 36, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 
 /* ---- navigasi bab */
 .nav { position: fixed; right: clamp(12px, 2.5vw, 32px); top: 50%; transform: translateY(-50%); z-index: 2; }
