@@ -44,3 +44,8 @@ test('reduced motion has a second rest point in the last chapter that shows the 
   expect(getSceneState(snapProgress(0.9)).epilogue).toBe(0);
   expect(getSceneState(snapProgress(0.99)).epilogue).toBe(1);
 });
+test('reduced motion also rests on the resident tour', async () => {
+  const { getSceneState } = await import('../src/core/sceneState.js');
+  const s = getSceneState(snapProgress(0.9));
+  expect(s.residentLabels).toBe(1);
+});

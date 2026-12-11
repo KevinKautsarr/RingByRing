@@ -30,17 +30,19 @@ test('habitat hidden outside rumah, grows inside', () => {
 });
 test('mushrooms grow staggered', () => {
   const a = fakeHabitat();
-  createHabitatController(a).apply(stateAt('rumah', 0.25));
+  createHabitatController(a).apply(stateAt('rumah', 0.12));
   expect(a.log.getObjectByName('Mushroom_00').scale.x).toBeGreaterThan(a.log.getObjectByName('Mushroom_06').scale.x);
 });
-test('a new seed drops near the end', () => {
+test('a new seed drops onto the log near the end', () => {
   const a = fakeHabitat();
   const h = createHabitatController(a);
-  h.apply(stateAt('rumah', 0.5));
+  h.apply(stateAt('rumah', 0.45));
   expect(h.newSeed.visible).toBe(false);
-  h.apply(stateAt('rumah', 0.7));
+  h.apply(stateAt('rumah', 0.58));
+  // biji baru mendarat di atas batang tumbang (nurse log), tempat bibit tumbuh
   expect(h.newSeed.visible).toBe(true);
-  expect(h.newSeed.position.y).toBeCloseTo(0.05, 3);
+  expect(h.newSeed.position.y).toBeCloseTo(0.39, 2);
+  expect(h.newSeed.position.x).toBeCloseTo(-3.95, 1);
 });
 test('apply is history-independent', () => {
   const a = fakeHabitat(), b = fakeHabitat();
@@ -84,4 +86,30 @@ test('log fades in as the fallen tree fades out', () => {
   h.apply(stateAt('rumah', 0.5));
   expect(a.log.getObjectByName('Log').material.opacity).toBe(1);
   expect(a.log.getObjectByName('Log').material.transparent).toBe(false);
+});
+
+test('residents appear one by one with an anchor for their label', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController(a);
+  expect(h.residents.map(r => r.id)).toEqual(['fungi', 'beetle', 'mouse', 'frog', 'woodpecker', 'squirrel', 'seedling']);
+  h.apply(stateAt('rumah', 0.36));
+  const vis = h.residents.map(r => r.object.visible);
+  expect(vis[0]).toBe(true);
+  expect(vis[6]).toBe(false);
+  h.apply(stateAt('rumah', 0.65));
+  for (const r of h.residents) {
+    expect(r.object.visible).toBe(true);
+    expect(r.anchor.isObject3D).toBe(true);
+  }
+  h.apply(stateAt('panas', 0.5));
+  expect(h.residents.find(r => r.id === 'squirrel').object.visible).toBe(false);
+});
+test('residents hold still under reduced motion', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: true } });
+  h.apply(stateAt('rumah', 0.65));
+  const sq = h.residents.find(r => r.id === 'squirrel').object;
+  const before = snapshot({ sq });
+  h.update(3.7);
+  expect(snapshot({ sq })).toEqual(before);
 });

@@ -2,6 +2,7 @@ import { CHAPTERS, getChapterState, clamp01 } from './chapters.js';
 import { lerpHex, lerpPalette, luminance } from './color.js';
 import PALETTES from './data/palettes.json';
 import ATMOSPHERE from './data/atmosphere.json';
+import RESIDENTS from './data/residents.json';
 
 const N = CHAPTERS.length;
 const IDX = Object.fromEntries(CHAPTERS.map((c, i) => [c.id, i]));
@@ -47,7 +48,7 @@ const paletteOf = i => PALETTES.chapters[CHAPTERS[i].id];
 
 function atmosphereOf(i, l) {
   const base = ATMOSPHERE[CHAPTERS[i].id];
-  if (CHAPTERS[i].id === 'rumah') return { ...base, stars: lerp(0.2, 0.6, clamp01((l - 0.6) / 0.4)) };
+  if (CHAPTERS[i].id === 'rumah') return { ...base, stars: lerp(0.2, 0.6, clamp01((l - 0.7) / 0.3)) };
   return { ...base };
 }
 
@@ -100,7 +101,7 @@ function blossomOf(id, l) {
 /** Pohon tumbang melapuk: ranting & daun menyusut (akhir tumbang → awal rumah). */
 function decayOf(id, l) {
   if (id === 'tumbang') return lerp(0, 0.6, clamp01((l - 0.85) / 0.15));
-  if (id === 'rumah') return lerp(0.6, 1, clamp01(l / 0.1));
+  if (id === 'rumah') return lerp(0.6, 1, clamp01(l / 0.06));
   return 0;
 }
 
@@ -126,7 +127,7 @@ function flowerOf(id, l) {
     case 'semi': return clamp01(l / 0.4);
     case 'panas': return 1;
     case 'gugur': return 1 - clamp01(l / 0.5);
-    case 'rumah': return clamp01((l - 0.4) / 0.4);
+    case 'rumah': return clamp01((l - 0.25) / 0.25);
     default: return 0;
   }
 }
@@ -148,7 +149,7 @@ const pulse = (l, c, width = 0.03) => Math.max(0, 1 - Math.abs(l - c) / (width /
 
 /** Zona teks per bab (spec §7 zona tahan; ledger pre-flight ruling). */
 function textVisibleOf(id, l) {
-  const [a, b] = id === 'intro' || id === 'rumah' ? [0, 0.4] : [0.3, 0.7];
+  const [a, b] = id === 'intro' ? [0, 0.4] : id === 'rumah' ? [0, 0.24] : [0.3, 0.7];
   const FADE = 0.05;
   if (l >= a && l <= b) return 1;
   if (l < a) return clamp01((l - (a - FADE)) / FADE);
@@ -167,7 +168,7 @@ export function getSceneState(progress) {
   const undergroundDetail = blendEdges(i, l, idx => (['biji', 'tunas'].includes(CHAPTERS[idx].id) ? 1 : 0), lerp);
   const growth = growthOf(i, l);
   const blossom = blossomOf(id, l);
-  const logBlend = id === 'rumah' ? clamp01(l / 0.12) : 0;
+  const logBlend = id === 'rumah' ? clamp01(l / 0.07) : 0;
 
   return {
     chapter,
@@ -183,12 +184,16 @@ export function getSceneState(progress) {
     blossomVisible: blossom > 0,
     snowCover: snowOf(id, l),
     fallAngle: fallOf(id, l),
-    treeVisible: id !== 'rumah' || l < 0.12,
+    treeVisible: id !== 'rumah' || l < 0.07,
     decay: decayOf(id, l),
     logBlend,
     habitatVisible: id === 'rumah',
-    habitatGrowth: id === 'rumah' ? clamp01((l - 0.08) / 0.35) : 0,
-    newSeedDrop: id === 'rumah' ? clamp01((l - 0.55) / 0.1) : 0,
+    habitatGrowth: id === 'rumah' ? clamp01((l - 0.05) / 0.22) : 0,
+    // biji baru jatuh ke atas batang (nurse log) tepat sebelum bibit muncul
+    newSeedDrop: id === 'rumah' ? clamp01((l - 0.5) / 0.06) : 0,
+    // tur penghuni batang tumbang: muncul berurutan, label tampil selama tur
+    residents: RESIDENTS.map((_, k) => (id === 'rumah' ? clamp01((l - (0.26 + k * 0.05)) / 0.06) : 0)),
+    residentLabels: id === 'rumah' ? Math.min(clamp01((l - 0.26) / 0.04), 1 - clamp01((l - 0.7) / 0.04)) : 0,
     particles: particlesOf(id, l),
     lightning: id === 'tumbang' ? Math.max(0.6 * pulse(l, 0.2), pulse(l, STRIKE, 0.04)) : 0,
     strike: id === 'tumbang' ? pulse(l, STRIKE, 0.07) : 0,
@@ -202,6 +207,6 @@ export function getSceneState(progress) {
     undergroundDetail,
     textVisible: textVisibleOf(id, l),
     // epilog "Full Circle": muncul setelah teks bab terakhir memudar, bertahan sampai akhir
-    epilogue: id === 'rumah' ? clamp01((l - 0.55) / 0.12) : 0,
+    epilogue: id === 'rumah' ? clamp01((l - 0.76) / 0.08) : 0,
   };
 }

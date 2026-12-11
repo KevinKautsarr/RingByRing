@@ -68,3 +68,23 @@ test('epilogue fades in late in the last chapter', () => {
   expect(stateAt('rumah', 0.9).epilogue).toBe(1);
   expect(stateAt('dingin', 0.9).epilogue).toBe(0);
 });
+
+test('the last chapter moves from title, to a tour of its residents, to the epilogue', () => {
+  const title = stateAt('rumah', 0.12);
+  expect(title.textVisible).toBe(1);
+  expect(title.residentLabels).toBe(0);
+  const tour = stateAt('rumah', 0.65);
+  expect(tour.textVisible).toBe(0);
+  expect(tour.residentLabels).toBe(1);
+  expect(tour.residents.length).toBe(7);
+  expect(tour.residents.every(v => v === 1)).toBe(true);
+  expect(tour.epilogue).toBe(0);
+  // penghuni muncul berurutan, tidak serempak
+  const early = stateAt('rumah', 0.33).residents;
+  expect(early[0]).toBeGreaterThan(0);
+  expect(early[6]).toBe(0);
+  const end = stateAt('rumah', 0.95);
+  expect(end.residentLabels).toBe(0);
+  expect(end.epilogue).toBe(1);
+  expect(stateAt('dingin', 0.5).residents.every(v => v === 0)).toBe(true);
+});

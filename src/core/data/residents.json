@@ -1,0 +1,9 @@
+[
+  { "id": "fungi", "name": "Fungi & moss", "benefit": "Break the wood down into rich, new soil." },
+  { "id": "beetle", "name": "Beetles", "benefit": "Eat the softening wood and tunnel through it." },
+  { "id": "mouse", "name": "Wood mouse", "benefit": "Nests in the hollow, dry and hidden from owls." },
+  { "id": "frog", "name": "Frog", "benefit": "Finds a cool, damp hiding place along the log." },
+  { "id": "woodpecker", "name": "Woodpecker", "benefit": "Picks insects out of the loosening bark." },
+  { "id": "squirrel", "name": "Squirrel", "benefit": "Uses it as a lookout and a place to stash food." },
+  { "id": "seedling", "name": "Seedling", "benefit": "Roots in the decaying log, which feeds the next tree." }
+]

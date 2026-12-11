@@ -205,3 +205,52 @@ body[data-tone='paper'] .chapter__text {
   .epilogue__body p { font-size: 14px; margin-bottom: 10px; }
   .epilogue__closing { font-size: 16px; }
 }
+
+/* ---- label penghuni batang tumbang (bab terakhir) */
+.residents { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity 0.3s; }
+.residents[hidden] { display: none; }
+.resident {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  opacity: 0; transition: opacity 0.45s ease;
+}
+.resident.is-in { opacity: 1; }
+.resident__dot {
+  position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%;
+  background: #F2D38A; box-shadow: 0 0 0 4px rgba(242, 211, 138, 0.28);
+  animation: pin-pulse 2.4s ease-out infinite;
+}
+.resident__card {
+  position: absolute; left: 0; translate: -50% 0;
+  width: max-content; max-width: 172px;
+  display: grid; gap: 2px; text-align: left;
+  padding: 9px 12px; border: 0; border-radius: 12px;
+  background: rgba(31, 42, 36, 0.78); color: var(--paper);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font: 400 12.5px/1.35 'Inter Variable', system-ui, sans-serif;
+  pointer-events: auto; cursor: default;
+  transform: translateY(6px); transition: transform 0.45s cubic-bezier(.2,.8,.2,1);
+}
+.resident.is-in .resident__card { transform: none; }
+.resident--up .resident__card { bottom: 18px; }
+.resident--down .resident__card { top: 18px; }
+.resident--up.resident--high .resident__card { bottom: 74px; }
+.resident--down.resident--high .resident__card { top: 70px; }
+.resident__card::before { /* garis penunjuk ke titik */
+  content: ''; position: absolute; left: 50%; width: 1px; height: 12px; background: rgba(242, 211, 138, 0.7);
+}
+.resident--high .resident__card::before { height: 68px;
+}
+.resident--up .resident__card::before { top: 100%; }
+.resident--down .resident__card::before { bottom: 100%; }
+.resident__name { font-weight: 600; font-size: 13px; letter-spacing: 0.01em; color: #F2D38A; }
+.resident__card:focus-visible { outline: 2px solid #F2D38A; outline-offset: 2px; }
+@keyframes pin-pulse { 0% { box-shadow: 0 0 0 0 rgba(242, 211, 138, 0.55); } 100% { box-shadow: 0 0 0 12px rgba(242, 211, 138, 0); } }
+@media (max-width: 767px), (pointer: coarse) {
+  .resident__benefit { display: none; }
+  .resident.is-open .resident__benefit { display: block; }
+  .resident__card { cursor: pointer; padding: 7px 10px; max-width: 160px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .resident, .resident__card { transition: none; }
+  .resident__dot { animation: none; }
+}

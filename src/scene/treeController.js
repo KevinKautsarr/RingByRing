@@ -3,10 +3,10 @@ import { lerpHex } from '../core/color.js';
 import { CHAPTERS } from '../core/chapters.js';
 
 import { clamp01, lerp } from '../core/easing.js';
+import { seedJourney } from '../core/seedJourney.js';
 import { blossomScaleFor, branchScale, leafColorFor, leafScaleFor, treeOpacity } from '../core/treePose.js';
 
 const IDX = Object.fromEntries(CHAPTERS.map((c, i) => [c.id, i]));
-const SEED_POS = [0, -0.5, 0];
 const SNOW = '#F7F9FB';
 
 function collect(root, prefix) {
@@ -55,7 +55,6 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
     lastOpacity = v;
   };
 
-  seed.position.set(...SEED_POS);
 
   // Ayunan angin pada cabang utama: rotasi kecil di atas orientasi aslinya (spec §13.4).
   const level1 = branches.filter(b => b.level === 1).map(b => ({ o: b.o, base: b.o.quaternion.clone() }));
@@ -99,6 +98,7 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
       const i = chapter.index;
       const inTunas = i === IDX.tunas;
       seed.visible = i < IDX.tunas || (inTunas && chapter.local < 0.6);
+      seed.position.set(...seedJourney(chapter).seed.pos);
       const split = inTunas ? clamp01(chapter.local / 0.3) * 0.03 : 0;
       seedL.position.set(-split, 0, 0);
       seedR.position.set(split, 0, 0);

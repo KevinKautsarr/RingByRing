@@ -1,12 +1,14 @@
 import { Group, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
+import { createResidents, LOG_SEEDLING_POS } from './residents.js';
 
 // Garis atas batang tumbang (dari build_assets.py: pangkal (-0.45, 0.3, 0), arah (-1, -0.06, 0)).
 const LOG_BASE = new Vector3(-0.45, 0.3, 0);
 const LOG_DIR = new Vector3(-1, -0.06, 0).normalize();
 const LOG_R = 0.3;
-const SEED_FROM = new Vector3(-2.5, 0.9, 0);
-const SEED_TO = new Vector3(-2.5, 0.05, 0);
+// biji baru jatuh ke atas batang tumbang, tempat bibit (penghuni terakhir) tumbuh
+const SEED_TO = LOG_SEEDLING_POS.clone();
+const SEED_FROM = SEED_TO.clone().add(new Vector3(0, 1.1, 0));
 
 const logTop = s => LOG_BASE.clone().addScaledVector(LOG_DIR, s).add(new Vector3(0, LOG_R, 0));
 const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
@@ -17,7 +19,7 @@ function staggered(nodes, growth) {
 }
 
 /** Bab "Rumah Baru": batang tumbang, lumut, jamur, kumbang, siput, dan biji baru yang jatuh. */
-export function createHabitatController({ log, critters, seed }) {
+export function createHabitatController({ log, critters, seed, motion = {} }) {
   const root = new Group();
   root.name = 'Habitat';
   root.add(log);
@@ -60,9 +62,12 @@ export function createHabitatController({ log, critters, seed }) {
   newSeed.name = 'NewSeed';
   root.add(newSeed);
 
+  const residents = createResidents(root, { log, beetle, motion });
+
   return {
     root,
     newSeed,
+    residents: residents.list,
     apply(state) {
       log.visible = state.habitatVisible;
       setFade(state.habitatVisible ? state.logBlend : 1);
@@ -70,11 +75,19 @@ export function createHabitatController({ log, critters, seed }) {
       staggered(mushrooms, state.habitatGrowth);
       newSeed.visible = state.habitatVisible && state.newSeedDrop > 0;
       newSeed.position.lerpVectors(SEED_FROM, SEED_TO, state.newSeedDrop * state.newSeedDrop);
+      // biji tenggelam ke dalam bibit begitu bibit tumbuh
+      newSeed.visible = newSeed.visible && (state.residents?.[6] ?? 0) < 0.5;
+      residents.apply(state);
+      if (beetle) beetle.position.copy(logTop(2.1));
+      if (snail) snail.position.set(-3.1, islandY(-3.1, 0.65), 0.65);
     },
     /** Gerak berbasis waktu (tidak memengaruhi apply). */
     update(t) {
+      // reduced motion: kumbang, siput, dan penghuni lain diam di pose dasar dari apply
+      if (motion.reducedMotion) return;
+      residents.update(t);
       if (beetle) {
-        const s = 2.2 + Math.sin(t * 0.35) * 0.9;
+        const s = 2.1 + Math.sin(t * 0.35) * 0.35;
         beetle.position.copy(logTop(s));
         beetle.rotation.y = Math.cos(t * 0.35) > 0 ? Math.PI : 0;
       }

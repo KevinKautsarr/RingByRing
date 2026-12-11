@@ -75,3 +75,11 @@ test('apply is history-independent', () => {
   cb.apply(stateAt('tumbang', 0.9));
   expect(snapshot(b)).toEqual(snapshot(a));
 });
+test('the seed follows the bird, falls, and sinks into the soil', () => {
+  const a = fakeAssets();
+  const c = createTreeController(a);
+  c.apply(stateAt('intro', 0.3));
+  expect(a.seed.position.y).toBeGreaterThan(1);
+  c.apply(stateAt('biji', 0.6));
+  expect(a.seed.position.toArray()).toEqual([0, -0.5, 0]);
+});

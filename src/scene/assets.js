@@ -2,8 +2,9 @@ import { LoadingManager } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
-const EARLY = ['terrain', 'environment', 'seed', 'sprout', 'tree'];
-const LATE = ['log', 'critters'];
+// critters kecil (~8 KB) dan dibutuhkan sejak bab intro (burung pembawa biji)
+const EARLY = ['terrain', 'environment', 'seed', 'sprout', 'tree', 'critters'];
+const LATE = ['log'];
 
 function prepare(root) {
   root.traverse(o => {

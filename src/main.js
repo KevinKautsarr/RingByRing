@@ -1,5 +1,5 @@
 import './styles/main.css';
-import { Group, Timer } from 'three';
+import { Group, Timer, Vector3 } from 'three';
 import { CHAPTERS } from './core/chapters.js';
 import { getSceneState } from './core/sceneState.js';
 import { sampleCamera } from './core/cameraPath.js';
@@ -16,11 +16,14 @@ import { createAmbient } from './scene/ambient.js';
 import { applyWind, windUniforms } from './scene/wind.js';
 import { renderChapters, renderEpilogue, applyTextState } from './ui/story.js';
 import EPILOGUE from './core/data/epilogue.json';
+import RESIDENTS from './core/data/residents.json';
+import { createResidentLabels } from './ui/residentLabels.js';
 import { initScroll } from './ui/scroll.js';
 import { createProgressNav } from './ui/progressNav.js';
 import { createScrollHint } from './ui/scrollHint.js';
 import { createCurtain, createRestartButton, runRestart } from './ui/restartButton.js';
 import { createLightningBolt } from './scene/lightningBolt.js';
+import { createSeedCarrier } from './scene/seedCarrier.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
 history.scrollRestoration = 'auto';
@@ -35,6 +38,8 @@ const motion = getMotionConfig({
 const storyEl = document.getElementById('story');
 const sections = renderChapters(storyEl, CHAPTERS);
 const epilogue = renderEpilogue(sections.at(-1), EPILOGUE);
+const residentLabels = createResidentLabels(document.body, RESIDENTS);
+let residentAnchors = []; // diisi saat habitat (aset susulan) siap
 const ui = document.body;
 const hint = createScrollHint(ui);
 let scroll = null;
@@ -147,8 +152,18 @@ function frame(now) {
   for (const a of animated) a.update(dt, t);
   environment?.update(dt, t, ambient.cloudSpeed(state.atmosphere.wind));
   stage.render();
+  if (state.residentLabels > 0 && residentAnchors.length) {
+    residentLabels.update(state, residentAnchors.map(a => projectToScreen(a, stage.camera)));
+  } else residentLabels.update(state, []);
   debug?.update(state);
   requestAnimationFrame(frame);
+}
+const projVec = new Vector3();
+function projectToScreen(obj, camera) {
+  obj.getWorldPosition(projVec).project(camera);
+  const x = (projVec.x + 1) / 2 * innerWidth;
+  const y = (1 - projVec.y) / 2 * innerHeight;
+  return { x, y, onScreen: projVec.z < 1 && x > 8 && x < innerWidth - 8 && y > 8 && y < innerHeight - 8 };
 }
 let ready = false; // true setelah adegan 3D siap; tetap false di mode gambar statis
 function start() {
@@ -173,6 +188,12 @@ async function setup3d(assets, signal) {
   const tree = createTreeController(assets);
   controllers.push(tree);
   controllers.push(createLightningBolt(stage.scene, assets.tree));
+  const birdTpl = assets.critters.getObjectByName('Bird');
+  if (birdTpl) {
+    const carrier = createSeedCarrier(island, birdTpl, assets.seed, motion);
+    controllers.push(carrier);
+    animated.push({ update: (_dt, t) => carrier.update(t) });
+  }
   animated.push({ update: (_dt, t) => tree.update(t) });
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });
@@ -187,11 +208,13 @@ async function setup3d(assets, signal) {
 
   // Aset susulan: habitat lebih penting dari fauna, jadi dibuat lebih dulu; kegagalan salah satu
   // tidak menghentikan yang lain dan tidak menjadi unhandled rejection.
-  assets.late.then(({ log, critters }) => {
-    const habitat = createHabitatController({ log, critters, seed: assets.seed });
+  const critters = assets.critters;
+  assets.late.then(({ log }) => {
+    const habitat = createHabitatController({ log, critters, seed: assets.seed, motion });
     island.add(habitat.root);
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });
+    residentAnchors = habitat.residents.map(r => r.anchor);
     try {
       const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
       controllers.push(fauna);

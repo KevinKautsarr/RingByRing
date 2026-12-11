@@ -5,7 +5,7 @@ test('ranges are contiguous and end at 1', () => {
   expect(r[0].start).toBe(0);
   expect(r.at(-1).end).toBeCloseTo(1);
   r.slice(1).forEach((c, i) => expect(c.start).toBeCloseTo(r[i].end));
-  expect(r[3].end - r[3].start).toBeCloseTo(1.5 / 11.5);
+  expect(r[3].end - r[3].start).toBeCloseTo(1.5 / 12.5);
 });
 test('getChapterState mid-tumbuh', () => {
   const { start, end } = chapterRanges()[3];

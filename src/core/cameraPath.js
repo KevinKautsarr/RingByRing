@@ -5,7 +5,7 @@ const N = KEYS.length;
 const DRIFT = 0.015; // setengah drift di zona tahan (total 3% segmen, spec §7)
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smoothstep = t => t * t * (3 - 2 * t);
-const round = v => Math.round(v * 1e6) / 1e6;
+const round = v => Math.round(v * 1e6) / 1e6 + 0; // + 0: -0 menjadi 0
 
 const toCurve = field => new CatmullRomCurve3(KEYS.map(k => new Vector3(...k[field])), false, 'centripetal');
 const POSITION = toCurve('position');

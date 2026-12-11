@@ -7,15 +7,15 @@ const IDS = ['intro', 'biji', 'tunas', 'tumbuh', 'semi', 'panas', 'gugur', 'ding
 
 test('chapter ids & weights', () => {
   expect(chapters.map(c => c.id)).toEqual(IDS);
-  expect(chapters.reduce((s, c) => s + c.weight, 0)).toBe(11.5);
+  expect(chapters.reduce((s, c) => s + c.weight, 0)).toBe(12.5); // rumah 2.5: judul, tur penghuni, epilog
 });
 test('every chapter has a full palette', () => {
   for (const id of IDS) expect(Object.keys(palettes.chapters[id]).sort())
     .toEqual(['accent', 'foliage', 'ground', 'skyBottom', 'skyTop']);
   expect(palettes.chapters.panas.foliage).toBe('#3F7D3A');
 });
-test('camera keys sorted, 11 keys, last equals intro', () => {
-  expect(keys).toHaveLength(11);
+test('camera keys sorted, 12 keys (incl. resident tour), last equals intro', () => {
+  expect(keys).toHaveLength(12);
   expect(keys.map(k => k.at)).toEqual([...keys.map(k => k.at)].sort((a, b) => a - b));
   expect(keys.at(-1).at).toBe(1);
   expect(keys.at(-1).position).toEqual([0, 2.5, 9]);
