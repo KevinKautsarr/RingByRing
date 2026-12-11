@@ -121,8 +121,9 @@ function frame(now) {
   debug?.update(state);
   requestAnimationFrame(frame);
 }
+let ready = false; // true setelah adegan 3D siap; tetap false di mode gambar statis
 function start() {
-  if (running || document.hidden) return;
+  if (!ready || running || document.hidden) return;
   running = true;
   timer.reset?.();
   requestAnimationFrame(frame);
@@ -176,6 +177,7 @@ async function setup3d(assets) {
 
   scroll.refresh();
   progress = scroll.progress;
+  ready = true;
   start();
 }
 

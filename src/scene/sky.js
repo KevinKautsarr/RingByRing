@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BackSide, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, Points,
-  PointsMaterial, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial,
+  PointsMaterial, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { sunDirection } from './stage.js';
 import { hash01 } from '../core/easing.js';
@@ -25,7 +25,13 @@ function glowTexture() {
 
 /** Kubah langit bergradien, matahari, bulan, dan bintang (spec §3, §13.1). */
 export function createSky(scene) {
-  const uniforms = { top: { value: new Color() }, bottom: { value: new Color() } };
+  const uniforms = {
+    top: { value: new Color() },
+    bottom: { value: new Color() },
+    sunDir: { value: new Vector3(0, 1, 0) },
+    sunColor: { value: new Color() },
+    sunGlow: { value: 0 },
+  };
   const dome = new Mesh(
     new SphereGeometry(DOME_R, 32, 16),
     new ShaderMaterial({
@@ -42,10 +48,21 @@ export function createSky(scene) {
       fragmentShader: /* glsl */ `
         uniform vec3 top;
         uniform vec3 bottom;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
+        uniform float sunGlow;
         varying vec3 vDir;
         void main() {
-          float h = smoothstep(-0.05, 0.75, vDir.y);
-          gl_FragColor = vec4(mix(bottom, top, h), 1.0);
+          vec3 dir = normalize(vDir);
+          float h = smoothstep(-0.05, 0.75, dir.y);
+          vec3 col = mix(bottom, top, h);
+          // kabut terang tipis di cakrawala
+          float haze = exp(-abs(dir.y) * 9.0);
+          col = mix(col, mix(bottom, vec3(1.0), 0.25), haze * 0.35);
+          // cahaya lembut di sekitar matahari (lebar + inti)
+          float d = max(dot(dir, normalize(sunDir)), 0.0);
+          col += sunColor * sunGlow * (pow(d, 6.0) * 0.22 + pow(d, 48.0) * 0.35);
+          gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,
     }),
@@ -84,6 +101,9 @@ export function createSky(scene) {
       const { palette, atmosphere: a, sunMoonMix } = state;
       uniforms.top.value.set(palette.skyTop);
       uniforms.bottom.value.set(palette.skyBottom);
+      uniforms.sunDir.value.copy(sunDirection(a.sunElev, a.sunAzim));
+      uniforms.sunColor.value.set(a.sunColor);
+      uniforms.sunGlow.value = (1 - sunMoonMix) * Math.min(1, 0.3 + a.sunIntensity * 0.6);
       const dir = sunDirection(a.sunElev, a.sunAzim).multiplyScalar(BODY_DIST);
       sun.position.copy(dir);
       moon.position.copy(dir);

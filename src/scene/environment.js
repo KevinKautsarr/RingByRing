@@ -13,11 +13,11 @@ const STORM_CLOUD = '#59606E';
 export const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
 
 /**
- * Posisi rumput (450), bunga liar (16 kelompok × 5) dan kerikil tepi (60) di bidang XZ pulau.
+ * Posisi rumput (900), bunga liar (16 kelompok × 5) dan kerikil tepi (60) di bidang XZ pulau.
  * Deterministik; dipakai juga oleh render gambar statis di Blender.
  */
 export function scatterLayout() {
-  const grass = scatterOnDisc({ count: 450, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  const grass = scatterOnDisc({ count: 900, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
   const flowerCenters = scatterOnDisc({ count: 16, radius: 3.5, minRadius: 0.9, seed: 12, excludeAngle: WEDGE });
   const flowers = [];
   flowerCenters.forEach((c, k) => {
@@ -39,26 +39,47 @@ function template(node) {
   const geos = meshes.map(m => {
     let g = m.geometry.clone();
     g.applyMatrix4(new Matrix4().multiplyMatrices(inv, m.matrixWorld));
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     if (g.index) g = g.toNonIndexed();
     if (!g.attributes.normal) g.computeVertexNormals();
     return g;
   });
-  const materials = meshes.map(m => m.material.clone());
+  // Pertahankan warna per-vertex hanya bila semua bagian memilikinya (syarat mergeGeometries).
+  const keepColor = geos.every(g => g.attributes.color);
+  for (const g of geos) {
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && !(keepColor && k === 'color')) g.deleteAttribute(k);
+    }
+  }
+  const materials = meshes.map(m => {
+    const c = m.material.clone();
+    c.vertexColors = keepColor;
+    return c;
+  });
   node.visible = false;
   if (geos.length === 1) return { geometry: geos[0], material: materials[0], materials };
   return { geometry: mergeGeometries(geos, true), material: materials, materials };
 }
 
-function instanced(tpl, points, yOffset = 0) {
+/**
+ * InstancedMesh dari titik scatter. `tint`: variasi kecerahan (±) dan rona per instance,
+ * dikalikan ke warna material sehingga tiap rumpun sedikit berbeda.
+ */
+function instanced(tpl, points, yOffset = 0, tint = null, seed = 0) {
   const mesh = new InstancedMesh(tpl.geometry, tpl.material, points.length);
   const d = new Object3D();
+  const c = new Color();
   points.forEach((p, i) => {
     d.position.set(p.x, islandY(p.x, p.z) + yOffset, p.z);
     d.rotation.set(0, p.rotY, 0);
-    d.scale.setScalar(p.scale);
+    // rumput: tinggi lebih bervariasi daripada lebarnya
+    d.scale.set(p.scale, p.scale * (tint?.tall ? 0.7 + hash01(seed + i * 3) * 0.7 : 1), p.scale);
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
+    if (tint) {
+      const l = 1 - tint.light + hash01(seed + i) * tint.light * 2;
+      const warm = (hash01(seed + i * 7 + 1) - 0.5) * tint.hue;
+      mesh.setColorAt(i, c.setRGB(Math.min(1, l * (1 + warm)), Math.min(1, l), Math.min(1, l * (1 - warm))));
+    }
   });
   mesh.receiveShadow = true;
   return mesh;
@@ -80,7 +101,7 @@ export function createEnvironment(scene, { environment }, motion) {
   const grassTpl = template(find('GrassTuft'));
   const layout = scatterLayout();
   const grassPts = layout.grass;
-  const grass = instanced(grassTpl, grassPts, -0.02);
+  const grass = instanced(grassTpl, grassPts, -0.02, { light: 0.14, hue: 0.12, tall: true }, 101);
   grass.name = 'GrassInstances';
   applyWind(grass.material, { amplitude: 0.08, kind: 'grass' });
   environment.add(grass);
@@ -88,7 +109,7 @@ export function createEnvironment(scene, { environment }, motion) {
   // --- bunga liar: 16 kelompok × 5
   const flowerTpl = template(find('Flower'));
   const { flowerCenters: centers, flowers: flowerPts } = layout;
-  const flowers = instanced(flowerTpl, flowerPts, -0.01);
+  const flowers = instanced(flowerTpl, flowerPts, -0.01, { light: 0.08, hue: 0.1 }, 202);
   flowers.name = 'FlowerInstances';
   environment.add(flowers);
   const petalMat = flowerTpl.materials.find(m => m.name === 'Petal') ?? flowerTpl.materials[1] ?? flowerTpl.materials[0];
@@ -97,7 +118,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- kerikil di tepi
   const pebbleTpl = template(find('Pebble'));
-  const pebbles = instanced(pebbleTpl, layout.pebbles);
+  const pebbles = instanced(pebbleTpl, layout.pebbles, 0, { light: 0.18, hue: 0.06 }, 303);
   pebbles.name = 'PebbleInstances';
   environment.add(pebbles);
 

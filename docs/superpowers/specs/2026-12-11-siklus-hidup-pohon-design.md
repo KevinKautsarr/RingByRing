@@ -153,7 +153,7 @@ Audio/musik, multi-bahasa (hanya bahasa Indonesia), CMS, dan model buatan tangan
 
 | Elemen | Bentuk | Jumlah & penempatan | Tampil di bab |
 |--------|--------|---------------------|---------------|
-| Rumput (`GrassTuft`) | 3–5 bilah pipih meruncing, tinggi 0.15–0.3 | 450 instance, sebar acak (seed 11) di permukaan atas, tidak dalam radius 0.4 dari pohon | Semua kecuali `biji` (tertutup kamera); warna = `palette.ground` digelapkan 10% di pangkal |
+| Rumput (`GrassTuft`) | 3–5 bilah pipih meruncing, tinggi 0.15–0.3 | 900 instance (variasi warna ±14% & tinggi per rumpun), sebar acak (seed 11) di permukaan atas, tidak dalam radius 0.4 dari pohon | Semua kecuali `biji` (tertutup kamera); warna = `palette.ground` digelapkan 10% di pangkal |
 | Bunga liar (`Flower`) | Batang + 5 kelopak low-poly | 80 instance, dalam kelompok 3–6 | Muncul (scale 0→1) di `semi`, tetap di `panas`, layu (scale →0) di `gugur`, tumbuh lagi di `rumah` |
 | Kerikil (`Pebble`) | Icosphere subdiv 0 gepeng | 60 instance di tepi pulau | Semua |
 | Semak (`Bush_00…05`) | 2–3 gumpalan icosphere | 6, di tepi pulau sisi −Z dan ±X (bukan di jalur kamera) | Semua; warna mengikuti `foliage` dengan lightness −15% |

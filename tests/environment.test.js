@@ -48,7 +48,20 @@ test('keeps out of the cutaway wedge', () => {
 // --- environment
 test('instance counts', () => {
   const env = createEnvironment(new THREE.Scene(), fakeEnvAssets(), desktopMotion);
-  expect([env.groups.grass.count, env.groups.flowers.count, env.groups.pebbles.count]).toEqual([450, 80, 60]);
+  expect([env.groups.grass.count, env.groups.flowers.count, env.groups.pebbles.count]).toEqual([900, 80, 60]);
+});
+test('grass tufts vary in colour and height', () => {
+  const env = createEnvironment(new THREE.Scene(), fakeEnvAssets(), desktopMotion);
+  const g = env.groups.grass;
+  expect(g.instanceColor).toBeTruthy();
+  const a = new THREE.Color(), b = new THREE.Color();
+  g.getColorAt(0, a);
+  g.getColorAt(1, b);
+  expect(a.equals(b)).toBe(false);
+  const m = new THREE.Matrix4(), s = new THREE.Vector3();
+  g.getMatrixAt(0, m);
+  s.setFromMatrixScale(m);
+  expect(s.y).not.toBeCloseTo(s.x, 3);
 });
 test('flowers follow flowerScale, underground follows chapter', () => {
   const assets = fakeEnvAssets();

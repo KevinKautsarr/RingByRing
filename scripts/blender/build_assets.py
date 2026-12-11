@@ -23,6 +23,7 @@ D2R = math.pi / 180
 def build_terrain(out):
     C.reset()
     rng = random.Random(7)
+    srng = random.Random(4242)  # warna saja: tidak menggeser bentuk acak
     ground = C.material('Ground', PALETTES['chapters']['tunas']['ground'])
     rock_up = C.material('RockUpper', '#6E6259')
     rock_low = C.material('RockLower', C.darken('#6E6259', 0.4))
@@ -53,6 +54,13 @@ def build_terrain(out):
             bm.faces.new((ring[k][s], ring[k + 1][s], ring[k + 1][s2], ring[k][s2]))
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     terrain, _ = C.make_object('Terrain', bm, [ground])
+
+    def ground_patch(_p, c, _n):
+        # bercak lembut (dua gelombang) + sedikit acak per face, tepi pulau sedikit lebih gelap
+        wave = math.sin(1.9 * c.x + 0.4) * math.cos(1.6 * c.y - 1.1) + 0.6 * math.sin(3.1 * c.y + 2.0 * c.x)
+        rim = max(0.0, math.hypot(c.x, c.y) / C.ISLAND_R - 0.75) * 0.35
+        return 0.88 + 0.07 * wave + 0.06 * srng.random() - rim
+    C.shade_faces(terrain, ground_patch)
 
     # --- sisi bawah (kerucut batu terbalik)
     bm = bmesh.new()
@@ -156,6 +164,7 @@ def build_terrain(out):
 def build_environment(out):
     C.reset()
     rng = random.Random(13)
+    srng = random.Random(4242)  # warna saja: tidak menggeser bentuk acak
     objs = []
     grass_m = C.material('Grass', '#FFFFFF')
     stem_m = C.material('Stem', '#6E9B4A')
@@ -180,6 +189,7 @@ def build_environment(out):
         bm.faces.new((v[0], v[1], v[2], v[3]))
         bm.faces.new((v[3], v[2], v[4]))
     ob, _ = C.make_object('GrassTuft', bm, [grass_m])
+    C.shade_corners(ob, lambda co: 0.5 + 0.5 * min(1.0, co.z / 0.22))  # pangkal gelap, ujung terang
     objs.append(ob)
 
     # Flower: batang + 5 kelopak + pusat (3 material)
@@ -208,6 +218,7 @@ def build_environment(out):
             rad = rng.uniform(0.3, 0.45)
             C.add_ico(bm, (rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), rad * 0.7), rad, 1, (1, 1, 0.85), 0.05, rng)
         ob, _ = C.make_object(f'Bush_{i:02d}', bm, [bush_m], world=Matrix.Translation((x, y, C.top_z(x, y))))
+        C.shade_faces(ob, C.foliage_shade(srng, under=0.6, spread=0.18))
         objs.append(ob)
 
     # FloatRock_00…04 mengorbit di bawah tepi pulau
@@ -334,6 +345,7 @@ def build_sprout(out):
 def build_tree(out):
     C.reset()
     rng = random.Random(7)
+    srng = random.Random(4242)  # warna saja: tidak menggeser bentuk acak
     bark = C.material('Bark', PALETTES['ui']['bark'])
     leaf_m = C.material('Leaves', '#FFFFFF')
     blossom_m = C.material('Blossom', '#F2B8C6')
@@ -344,6 +356,7 @@ def build_tree(out):
     bm = bmesh.new()
     C.add_cone(bm, R0, R1, H, 8)
     trunk, trunk_world = C.make_object('Trunk', bm, [bark])
+    C.shade_faces(trunk, lambda p, c, n: 0.82 + 0.18 * srng.random() - 0.1 * max(0.0, 1 - c.z / 1.2))
     objs.append(trunk)
 
     bm = bmesh.new()
@@ -363,6 +376,7 @@ def build_tree(out):
         C.add_cone(bm, r0, r0 * 0.6, length, 6)
         world = Matrix.Translation(base) @ C.look_rotation(direction)
         ob, w = C.make_object(name, bm, [bark], parent=parent, parent_world=parent_world, world=world)
+        C.shade_faces(ob, lambda p, c, n: 0.84 + 0.16 * srng.random())
         objs.append(ob)
         return ob, w
 
@@ -403,11 +417,17 @@ def build_tree(out):
 
     blossom_i = 0
     for i, (b3, w3, tip) in enumerate(tips):
-        radius = rng.uniform(0.85, 1.15)
+        # Gugus daun: satu gumpalan utama + 2–3 gumpalan kecil yang menonjol tak beraturan.
+        radius = rng.uniform(0.78, 1.0)
         bm = bmesh.new()
-        C.add_ico(bm, (0, 0, 0), radius, 2, (1, 1, 0.8), 0.1, rng)
+        C.add_ico(bm, (0, 0, 0), radius, 2, (1, 1, 0.78), 0.12, rng)
+        for _ in range(rng.randint(2, 3)):
+            d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0.2, 0.6))).normalized()
+            r = radius * rng.uniform(0.45, 0.62)
+            C.add_ico(bm, tuple(d * radius * 0.72), r, 1, (1, 1, rng.uniform(0.75, 0.95)), r * 0.16, rng)
         leaves, lw = C.make_object(f'Leaves_{i:02d}', bm, [leaf_m], parent=b3, parent_world=w3,
                                    world=Matrix.Translation(tip))
+        C.shade_faces(leaves, C.foliage_shade(srng, under=0.62, spread=0.2))
         objs.append(leaves)
         for _ in range(3 if i < 12 else 2):
             d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), abs(rng.gauss(0, 1)) + 0.2)).normalized()

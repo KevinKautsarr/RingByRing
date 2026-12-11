@@ -21,7 +21,8 @@ function prepare(root) {
  * di latar belakang (spec §14.2).
  */
 export function loadAssets(baseUrl = '/models/', onProgress = () => {}) {
-  const draco = new DRACOLoader().setDecoderPath('/draco/');
+  // three r187 membawa decoder-nya sendiri (new URL(..., import.meta.url)), Vite menyertakannya.
+  const draco = new DRACOLoader();
   const make = manager => new GLTFLoader(manager).setDRACOLoader(draco);
   const load = (loader, name) => loader.loadAsync(`${baseUrl}${name}.glb`).then(g => [name, prepare(g.scene)]);
 

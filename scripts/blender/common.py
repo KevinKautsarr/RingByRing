@@ -106,6 +106,40 @@ def make_object(name, bm, mats, parent=None, parent_world=None, world=None):
     return ob, world
 
 
+def shade_faces(ob, fn):
+    """Warna per-face (abu-abu, dikalikan ke warna material di Three.js) untuk variasi alami.
+
+    `fn(poly, center, normal)` -> kecerahan 0–1. Koordinat lokal mesh.
+    """
+    me = ob.data
+    attr = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+    for poly in me.polygons:
+        v = max(0.0, min(1.0, fn(poly, poly.center, poly.normal)))
+        for li in poly.loop_indices:
+            attr.data[li].color = (v, v, v, 1.0)
+    me.color_attributes.active_color = attr
+    return attr
+
+
+def shade_corners(ob, fn):
+    """Seperti shade_faces, tetapi per sudut: `fn(co)` -> kecerahan dari posisi vertex."""
+    me = ob.data
+    attr = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+    for loop in me.loops:
+        v = max(0.0, min(1.0, fn(me.vertices[loop.vertex_index].co)))
+        attr.data[loop.index].color = (v, v, v, 1.0)
+    me.color_attributes.active_color = attr
+    return attr
+
+
+def foliage_shade(rng, under=0.72, spread=0.16):
+    """Daun/semak: acak per face, sisi bawah lebih gelap (kesan bayangan di dalam kanopi)."""
+    def fn(_poly, _c, n):
+        up = 0.5 + 0.5 * n.z  # 0 = menghadap bawah, 1 = menghadap atas
+        return (under + (1 - under) * up) * (1 - spread + rng.random() * spread)
+    return fn
+
+
 def faces_of(verts):
     return {f for v in verts for f in v.link_faces}
 
@@ -182,6 +216,7 @@ def export_glb(path, objects):
         export_apply=True,
         export_yup=True,
         export_materials='EXPORT',
+        export_vertex_color='ACTIVE',
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,
     )

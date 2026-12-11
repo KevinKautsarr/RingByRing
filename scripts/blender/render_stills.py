@@ -68,9 +68,27 @@ def island_y(x, z):
 
 
 def set_color(mat, hex_color):
-    bsdf = mat.node_tree.nodes.get('Principled BSDF')
-    if bsdf:
-        bsdf.inputs['Base Color'].default_value = C.hex_rgba(hex_color)
+    """Warna palet × vertex color (bila importer sudah menyambungkan COLOR_0 ke Base Color)."""
+    nt = mat.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    if not bsdf:
+        return
+    inp = bsdf.inputs['Base Color']
+    rgba = C.hex_rgba(hex_color)
+    if not inp.is_linked:
+        inp.default_value = rgba
+        return
+    mix = nt.nodes.get('LW_Tint')
+    if mix is None:
+        src = inp.links[0].from_socket
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.name = 'LW_Tint'
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs[0].default_value = 1.0
+        nt.links.new(src, mix.inputs[6])
+        nt.links.new(mix.outputs[2], inp)
+    mix.inputs[7].default_value = rgba
 
 
 def own_material(ob, name):
