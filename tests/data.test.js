@@ -14,11 +14,11 @@ test('every chapter has a full palette', () => {
     .toEqual(['accent', 'foliage', 'ground', 'skyBottom', 'skyTop']);
   expect(palettes.chapters.panas.foliage).toBe('#3F7D3A');
 });
-test('camera keys sorted, 12 keys (incl. resident tour), last equals intro', () => {
+test('camera keys sorted, 12 keys (incl. resident tour), last is the closing shot', () => {
   expect(keys).toHaveLength(12);
   expect(keys.map(k => k.at)).toEqual([...keys.map(k => k.at)].sort((a, b) => a - b));
   expect(keys.at(-1).at).toBe(1);
-  expect(keys.at(-1).position).toEqual([0, 2.5, 9]);
+  expect(keys.at(-1).id).toBe('akhir');
 });
 test('holds never overlap', () => {
   for (let i = 1; i < keys.length; i++)

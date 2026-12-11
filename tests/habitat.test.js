@@ -113,3 +113,24 @@ test('residents hold still under reduced motion', () => {
   h.update(3.7);
   expect(snapshot({ sq })).toEqual(before);
 });
+test('residents go about their day: squirrel hops along the log, mouse forages, frog catches a fly', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  h.apply(stateAt('rumah', 0.9)); // juga saat epilog: hewan tetap hidup
+  const get = id => h.residents.find(r => r.id === id).object;
+  const sq = get('squirrel'), ms = get('mouse');
+  const xs = [], ms_z = [];
+  for (let t = 0; t < 12; t += 0.25) {
+    h.apply(stateAt('rumah', 0.9));
+    h.update(t);
+    xs.push(sq.position.x);
+    ms_z.push(ms.position.z);
+  }
+  expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.4); // melompat menyusuri batang
+  expect(Math.max(...ms_z)).toBeGreaterThan(0.5); // keluar dari lubang
+  expect(Math.min(...ms_z)).toBeLessThan(0.35); // kembali ke lubang
+  const caught = [];
+  for (let t = 0; t < 9; t += 0.05) { h.apply(stateAt('rumah', 0.9)); h.update(t); caught.push(h.critterParts.tongue.visible); }
+  expect(caught.some(Boolean)).toBe(true);
+  expect(caught.every(Boolean)).toBe(false);
+});

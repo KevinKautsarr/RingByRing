@@ -1,7 +1,20 @@
+/** Isi `el` dengan kata-kata `text` sebagai <span class="word"> (spasi tetap sebagai teks). */
+function fillWords(el, text) {
+  text.split(' ').forEach((w, k) => {
+    if (k) el.appendChild(document.createTextNode(' '));
+    const outer = document.createElement('span');
+    outer.className = 'word';
+    const inner = document.createElement('span');
+    inner.className = 'word__in';
+    inner.textContent = w;
+    outer.appendChild(inner);
+    el.appendChild(outer);
+  });
+}
+
 /** Chapter sections: height = weight × 120vh, text sits in a sticky panel. */
 export function renderChapters(container, chapters) {
-  const total = String(chapters.length).padStart(2, '0');
-  return chapters.map((c, i) => {
+  return chapters.map(c => {
     const section = document.createElement('section');
     section.className = 'chapter';
     section.dataset.id = c.id;
@@ -10,13 +23,12 @@ export function renderChapters(container, chapters) {
     section.innerHTML = `
       <div class="chapter__sticky">
         <div class="chapter__text">
-          <p class="chapter__num">${String(i + 1).padStart(2, '0')} / ${total}</p>
           <h2 id="bab-${c.id}" tabindex="-1"></h2>
           <p class="chapter__body"></p>
         </div>
       </div>`;
-    section.querySelector('h2').textContent = c.title;
-    section.querySelector('.chapter__body').textContent = c.body;
+    fillWords(section.querySelector('h2'), c.title);
+    fillWords(section.querySelector('.chapter__body'), c.body);
     container.appendChild(section);
     return section;
   });
@@ -33,7 +45,6 @@ export function renderEpilogue(section, data) {
     .map(s => `<li class="epilogue__stage"><span class="epilogue__dot" aria-hidden="true"></span><span></span></li>`)
     .join('');
   el.innerHTML = `
-    <p class="chapter__num">Epilogue</p>
     <h2 id="epilogue-title" tabindex="-1"></h2>
     <div class="epilogue__body"></div>
     <ol class="epilogue__stages" aria-label="The journey">${stages}</ol>
@@ -62,9 +73,18 @@ export function applyTextState(sections, state, epilogue) {
     epilogue.classList.toggle('is-active', e > 0);
   }
   sections.forEach((s, i) => {
-    const v = i === state.chapter.index ? state.textVisible : 0;
+    const v = Math.round((i === state.chapter.index ? state.textVisible : 0) * 1000) / 1000;
+    if (s._lastV === v) return; // tulis DOM hanya bila berubah
+    s._lastV = v;
     const block = s.querySelector('.chapter__text');
-    block.style.opacity = String(Math.round(v * 1000) / 1000);
-    block.style.transform = `translateY(${Math.round((1 - v) * 24)}px)`;
+    block.style.opacity = String(Math.min(1, v * 2));
+    block.style.transform = `translateY(${Math.round((1 - v) * 12)}px)`;
+    // kata muncul berurutan seperti lingkar tahun yang terbentuk: 60% rentang dipakai untuk jeda antarkata
+    const words = s._words ?? (s._words = [...block.querySelectorAll('.word')]);
+    const n = words.length;
+    words.forEach((w, k) => {
+      const t = Math.min(1, Math.max(0, (v - (k / n) * 0.6) / 0.4));
+      w.style.setProperty('--w', String(Math.round(t * 1000) / 1000));
+    });
   });
 }

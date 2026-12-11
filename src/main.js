@@ -19,7 +19,7 @@ import EPILOGUE from './core/data/epilogue.json';
 import RESIDENTS from './core/data/residents.json';
 import { createResidentLabels } from './ui/residentLabels.js';
 import { initScroll } from './ui/scroll.js';
-import { createProgressNav } from './ui/progressNav.js';
+import { createProgressNav, bindChapterKeys } from './ui/progressNav.js';
 import { createScrollHint } from './ui/scrollHint.js';
 import { createCurtain, createRestartButton, runRestart } from './ui/restartButton.js';
 import { createLightningBolt } from './scene/lightningBolt.js';
@@ -44,6 +44,21 @@ const ui = document.body;
 const hint = createScrollHint(ui);
 let scroll = null;
 const nav = createProgressNav(ui, CHAPTERS, { onSelect: i => scroll?.scrollToChapter(i) });
+let activeChapter = 0;
+let keyTarget = null;
+let keyTimer = 0;
+bindChapterKeys(window, {
+  count: CHAPTERS.length,
+  current: () => keyTarget ?? activeChapter,
+  // setelah bab terakhir: lanjut ke tur penghuni lalu epilog (akhir cerita)
+  go: i => {
+    keyTarget = Math.min(i, CHAPTERS.length - 1);
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => { keyTarget = null; }, 1200); // scroll manual setelahnya kembali dihormati
+    if (i >= CHAPTERS.length) scroll?.scrollToProgress(1);
+    else scroll?.scrollToChapter(i);
+  },
+});
 const curtain = createCurtain(ui);
 const restart = createRestartButton(ui, {
   onRestart: () => runRestart({
@@ -84,7 +99,8 @@ scroll = initScroll({
     progress = p;
     // Mode gambar statis: tidak ada loop render, jadi UI diperbarui langsung dari scroll.
     const s = getSceneState(p);
-    nav.setActive(s.chapter.index);
+    nav.setActive(s.chapter.index, s.chapter.local);
+    activeChapter = s.chapter.index;
     applyTextState([], s, epilogue);
     hint.update(p);
     restart.update(p);
@@ -123,7 +139,8 @@ function frame(now) {
   const state = getSceneState(progress);
 
   applyTextState(sections, state, epilogue);
-  nav.setActive(state.chapter.index);
+  nav.setActive(state.chapter.index, state.chapter.local);
+  activeChapter = state.chapter.index;
   hint.update(progress);
   restart.update(progress);
 

@@ -64,14 +64,21 @@ function growthOf(i, l) {
  */
 function leafScaleOf(id, l) {
   switch (id) {
-    case 'tumbuh': return 1;
-    case 'semi': return lerp(1, 1.04, l);
-    case 'panas': return lerp(1.04, 1.08, clamp01(l / 0.4));
-    case 'gugur': return 1.08;
+    case 'tumbuh':
+    case 'semi':
+    case 'panas':
+    case 'gugur': return 1; // kerimbunan per gugus diatur oleh `summer` di treePose.js
     case 'tumbang': return lerp(0, 0.6, clamp01(l / 0.3));
     case 'rumah': return 0.6;
     default: return 0; // intro, biji, tunas, dingin
   }
+}
+
+/** Kanopi menebal: 0 = kanopi muda & jarang (tumbuh, awal semi), 1 = rimbun musim panas. */
+function summerOf(id, l) {
+  if (id === 'semi') return 0.45 * clamp01((l - 0.6) / 0.4);
+  if (id === 'panas') return 0.45 + 0.55 * clamp01(l / 0.4);
+  return ['gugur', 'dingin', 'tumbang', 'rumah'].includes(id) ? 1 : 0;
 }
 
 /** Musim gugur: 0 = semua hijau, 1 = semua gugus sudah berganti warna (bertahap per gugus). */
@@ -178,6 +185,7 @@ export function getSceneState(progress) {
     leafScale: leafScaleOf(id, l),
     leafColor: palette.foliage,
     autumn: autumnOf(id, l),
+    summer: summerOf(id, l),
     leafDrop: leafDropOf(id, l),
     leafLitter: leafLitterOf(id, l),
     blossom,

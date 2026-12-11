@@ -49,3 +49,12 @@ test('reduced motion also rests on the resident tour', async () => {
   const s = getSceneState(snapProgress(0.9));
   expect(s.residentLabels).toBe(1);
 });
+
+test('jumping to the last chapter lands on its title, not the epilogue', async () => {
+  const { chapterRestProgress } = await import('../src/ui/scroll.js');
+  const { getSceneState } = await import('../src/core/sceneState.js');
+  const s = getSceneState(chapterRestProgress(9));
+  expect(s.chapter.id).toBe('rumah');
+  expect(s.textVisible).toBe(1);
+  expect(s.epilogue).toBe(0);
+});

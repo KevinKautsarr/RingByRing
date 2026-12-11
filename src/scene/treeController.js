@@ -98,7 +98,9 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
       const i = chapter.index;
       const inTunas = i === IDX.tunas;
       seed.visible = i < IDX.tunas || (inTunas && chapter.local < 0.6);
-      seed.position.set(...seedJourney(chapter).seed.pos);
+      const journey = seedJourney(chapter).seed;
+      seed.position.set(...journey.pos);
+      seed.scale.setScalar(journey.scale);
       const split = inTunas ? clamp01(chapter.local / 0.3) * 0.03 : 0;
       seedL.position.set(-split, 0, 0);
       seedR.position.set(split, 0, 0);

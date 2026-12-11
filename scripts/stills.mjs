@@ -24,7 +24,8 @@ try {
     blossom: Array.from({ length: N }, (_, j) => pose.blossomScaleFor(j, s)),
     opacity: pose.treeOpacity(s),
   });
-  const chapters = keys.filter(k => k.id !== 'akhir').map(k => {
+  const chapterIds = new Set((await server.ssrLoadModule('/src/core/data/chapters.json')).default.map(c => c.id));
+  const chapters = keys.filter(k => chapterIds.has(k.id)).map(k => {
     const s = getSceneState(k.at);
     return { id: k.id, camera: sampleCamera(k.at), state: s, tree: treePose(s) };
   });

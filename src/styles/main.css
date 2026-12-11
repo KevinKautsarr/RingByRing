@@ -9,7 +9,11 @@
   --fg: var(--paper);
   --panel: transparent;
   --blur: none;
+  --loop-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10a6 6 0 1 0 2-4.5M4 3v3.5h3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
+::selection { background: #c9a46a; color: var(--ink); }
+html { scrollbar-color: rgba(201, 164, 106, 0.7) transparent; scrollbar-width: thin; }
+:focus-visible { outline-color: #f2d38a; }
 body[data-tone='ink'] {
   --fg: var(--ink);
   --panel: rgba(244, 239, 230, 0.7);
@@ -50,7 +54,7 @@ body {
   will-change: opacity, transform;
   transition: background-color 0.6s, color 0.6s;
 }
-.chapter__num {
+.chapter__num, .epilogue .chapter__num {
   margin: 0 0 12px;
   font-size: 13px;
   letter-spacing: 0.14em;
@@ -74,21 +78,48 @@ body[data-tone='paper'] .chapter__text {
   backdrop-filter: blur(8px);
 }
 
-/* ---- navigasi bab */
-.nav { position: fixed; right: clamp(12px, 2.5vw, 32px); top: 50%; transform: translateY(-50%); z-index: 2; }
-.nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.nav__dot {
-  width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer;
-  display: grid; place-items: center; color: var(--fg);
+/* ---- navigasi bab: ruas per bab yang terisi seperti lingkar tahun */
+.nav {
+  position: fixed; right: clamp(12px, 2.5vw, 32px); top: 50%; transform: translateY(-50%); z-index: 2;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 14px; color: var(--fg);
+  font: 500 12px/1 'Inter Variable', system-ui, sans-serif;
 }
-.nav__dot::before {
-  content: ''; width: 8px; height: 8px; border-radius: 50%;
-  border: 1.5px solid currentColor; opacity: 0.85;
-  transition: transform 0.3s, opacity 0.3s, background-color 0.3s;
+.nav__count { margin: 0; font-variant-numeric: tabular-nums; letter-spacing: 0.12em; opacity: 0.8; }
+.nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nav__btn {
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  height: 22px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
 }
-.nav__dot[aria-current='step']::before { background: currentColor; opacity: 1; transform: scale(1.35); }
-.nav__dot:hover::before { opacity: 1; }
-.nav__dot:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 50%; }
+.nav__tick {
+  position: relative; width: 3px; height: 22px; border-radius: 2px;
+  background: color-mix(in srgb, currentColor 28%, transparent); overflow: hidden;
+}
+.nav__tick::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor;
+  transform: scaleY(var(--fill, 0)); transform-origin: top;
+}
+.nav__item.is-active .nav__tick { width: 5px; }
+.nav__label {
+  white-space: nowrap; letter-spacing: 0.04em;
+  opacity: 0; transform: translateX(6px);
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav__item.is-active .nav__label { opacity: 1; transform: none; font-weight: 600; }
+.nav:hover .nav__label, .nav:focus-within .nav__label { opacity: 0.85; transform: none; }
+.nav__btn:hover .nav__label { opacity: 1; }
+.nav__btn:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+
+/* ---- teks bab: kata muncul dari balik masker, dari kabur ke tajam */
+.word {
+  display: inline-block; overflow: hidden; vertical-align: top;
+  padding-bottom: 0.14em; margin-bottom: -0.14em;
+}
+.word__in {
+  display: inline-block;
+  transform: translateY(calc((1 - var(--w, 1)) * 100%));
+  filter: blur(calc((1 - var(--w, 1)) * 5px));
+  opacity: calc(0.15 + var(--w, 1) * 0.85);
+}
 
 /* ---- petunjuk gulir */
 .scroll-hint {
@@ -118,11 +149,16 @@ body[data-tone='paper'] .chapter__text {
 @media (max-width: 767px) {
   .chapter__sticky { align-items: flex-end; padding: 0 16px 96px; }
   .chapter__text { padding: 20px 22px; max-width: none; }
-  .nav { right: 6px; }
+  .nav { right: 8px; gap: 10px; }
+  .nav__label, .nav:hover .nav__label, .nav:focus-within .nav__label { display: none; }
+  .nav ol { gap: 4px; }
+  .nav__btn, .nav__tick { height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scroll-hint svg, .restart { animation: none; }
   .chapter__text { transition: none; }
+  .word__in { transform: none; filter: none; }
+  .nav__label { transition: none; }
 }
 
 /* ---- layar muat */
@@ -187,7 +223,8 @@ body[data-tone='paper'] .chapter__text {
   content: ''; width: 12px; height: 1px; margin: 0 7px; background: currentColor; opacity: 0.45;
 }
 .epilogue__stage:last-child::after {
-  content: '↺'; margin-left: 10px; font-size: 15px; opacity: 0.8; text-transform: none;
+  content: ''; width: 13px; height: 13px; margin-left: 10px; background: currentColor; opacity: 0.8;
+  -webkit-mask: var(--loop-icon) center / contain no-repeat; mask: var(--loop-icon) center / contain no-repeat;
 }
 .epilogue__dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #c9a46a; }
 .epilogue__stage:last-child .epilogue__dot { background: #c9a46a; }

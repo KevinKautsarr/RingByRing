@@ -9,7 +9,16 @@ test('a bird flies in carrying the seed at the start of the story', () => {
   expect(a.bird.visible).toBe(true);
   expect(a.bird.carrying).toBe(true);
   // biji menempel di paruh burung
-  expect(Math.hypot(...a.seed.pos.map((v, i) => v - a.bird.pos[i]))).toBeLessThan(0.3);
+  // biji di ujung paruh: di depan & sedikit di atas pusat tubuh burung
+  const d = a.seed.pos.map((v, i) => v - a.bird.pos[i]);
+  expect(Math.hypot(...d)).toBeLessThan(0.6);
+  expect(d[0] * a.bird.dir[0] + d[2] * a.bird.dir[2]).toBeGreaterThan(0.3);
+  expect(d[1]).toBeGreaterThan(0.15);
+  // redup saat dibawa agar burung tetap terlihat; bersinar setelah jatuh
+  expect(a.seed.glint).toBeLessThanOrEqual(0.15);
+  expect(j('intro', 0.6).seed.glint).toBeGreaterThan(0.5);
+  expect(a.seed.scale).toBeGreaterThan(1);
+  expect(j('biji', 0.5).seed.scale).toBe(1);
 });
 test('the bird lets go above the island and the seed falls to the ground', () => {
   const rel = j('intro', 0.5);

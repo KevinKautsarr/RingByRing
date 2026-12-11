@@ -52,3 +52,23 @@ test('fallen tree decays and fades into the log instead of vanishing', () => {
   expect(branchScale(3, 1, stateAt('rumah', 0.05).decay)).toBeLessThan(1);
   expect(stateAt('rumah', 0.3)).toMatchObject({ treeVisible: false, logBlend: 1 });
 });
+
+const hexL = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; };
+test('spring canopy is young and sparse; summer fills it in cluster by cluster', () => {
+  const spring = leafScales(stateAt('semi', 0.3));
+  const summer = leafScales(stateAt('panas', 0.6));
+  expect(Math.max(...spring)).toBeLessThan(0.95);
+  expect(Math.min(...summer)).toBeGreaterThan(1.05);
+  const mid = leafScales(stateAt('semi', 0.95));
+  expect(mid.some(v => v < 0.95) && mid.some(v => v > 1.0)).toBe(true);
+});
+test('leaves deepen from spring light-green to summer dark-green in a wave', () => {
+  const springL = Array.from({ length: N }, (_, i) => hexL(leafColorFor(i, stateAt('semi', 0.3))));
+  const summerL = Array.from({ length: N }, (_, i) => hexL(leafColorFor(i, stateAt('panas', 0.6))));
+  expect(Math.min(...springL)).toBeGreaterThan(Math.max(...summerL));
+  const midL = Array.from({ length: N }, (_, i) => hexL(leafColorFor(i, stateAt('semi', 0.95))));
+  expect(Math.max(...midL) - Math.min(...midL)).toBeGreaterThan(0.12);
+});
+test('summer fullness carries through autumn until leaves drop', () => {
+  expect(Math.min(...leafScales(stateAt('gugur', 0.2)))).toBeGreaterThan(1.05);
+});

@@ -11,6 +11,11 @@ const restLocal = (id, l) => {
   if (id === 'rumah') return l < 0.3 ? 0.12 : l < 0.72 ? 0.5 : 0.9; // judul, tur penghuni, epilog
   return id === 'intro' ? 0.2 : 0.5;
 };
+/** Progres titik diam awal sebuah bab (untuk navigasi; bab terakhir: judulnya, bukan epilog). */
+export function chapterRestProgress(index) {
+  const r = RANGES[index];
+  return r.start + (r.end - r.start) * restLocal(r.id, 0);
+}
 export function snapProgress(p) {
   const { index, id, local } = getChapterState(p);
   const r = RANGES[index];
@@ -48,9 +53,10 @@ export function initScroll({ trigger, motion, onProgress, fade = swap => swap() 
   const yFor = p => st.start + (st.end - st.start) * p;
   return {
     scrollToChapter(index) {
-      const r = RANGES[index];
-      const y = yFor(r.start + (r.end - r.start) * restLocal(r.id));
-      window.scrollTo({ top: y, behavior: motion.reducedMotion ? 'auto' : 'smooth' });
+      this.scrollToProgress(chapterRestProgress(index));
+    },
+    scrollToProgress(p) {
+      window.scrollTo({ top: yFor(p), behavior: motion.reducedMotion ? 'auto' : 'smooth' });
     },
     refresh() {
       ScrollTrigger.refresh();

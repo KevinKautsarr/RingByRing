@@ -14,8 +14,11 @@ test('clamps out-of-range progress', () => {
   expect(sampleCamera(-1)).toEqual(sampleCamera(0));
   expect(sampleCamera(2)).toEqual(sampleCamera(1));
 });
-test('loop: end equals start framing', () =>
-  expect(sampleCamera(1).position).toEqual(sampleCamera(0).position));
+test('the story ends framed on the fallen log so its residents stay in view during the epilogue', () => {
+  const end = sampleCamera(1);
+  expect(end.target[0]).toBeLessThan(-1);
+  expect(end.position[2]).toBeGreaterThan(6);
+});
 test('fov is 45 in tumbang', () => {
   const k = keys.find(k => k.fov === 45);
   expect(sampleCamera(k.at).fov).toBe(45);

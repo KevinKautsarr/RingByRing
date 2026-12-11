@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial,
+  AdditiveBlending, CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial, Vector3,
 } from 'three';
-import { seedJourney } from '../core/seedJourney.js';
+import { BEAK, seedJourney } from '../core/seedJourney.js';
 
 const BIRD_SCALE = 2.4; // burung pembawa dilihat dari kamera intro yang jauh
 
@@ -48,6 +48,16 @@ export function createSeedCarrier(island, birdTemplate, seed, motion) {
   island.add(ripple);
 
   let base = { pitch: 0 };
+  let carrying = false;
+  // ujung paruh dalam ruang lokal burung (sebelum skala burung)
+  const beakLocal = new Vector3(BEAK[0], BEAK[1], 0).divideScalar(BIRD_SCALE);
+  const tmp = new Vector3();
+  const holdSeed = () => {
+    if (!carrying) return;
+    bird.updateMatrix();
+    seed.position.copy(tmp.copy(beakLocal).applyMatrix4(bird.matrix));
+    glint.position.copy(seed.position);
+  };
   return {
     bird, glint, ripple,
     apply(state) {
@@ -61,8 +71,10 @@ export function createSeedCarrier(island, birdTemplate, seed, motion) {
         base = { pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
         bird.rotation.z = base.pitch;
       }
+      carrying = j.bird.visible && j.bird.carrying;
+      holdSeed();
       glint.visible = j.seed.glint > 0.01;
-      glint.position.set(...j.seed.pos);
+      if (!carrying) glint.position.set(...j.seed.pos);
       glint.material.opacity = j.seed.glint;
       glint.scale.setScalar(0.35 + 0.15 * j.seed.glint);
 
@@ -78,6 +90,7 @@ export function createSeedCarrier(island, birdTemplate, seed, motion) {
       bird.position.y += flap * 0.012;
       bird.rotation.z = base.pitch + flap * 0.12;
       bird.rotation.x = Math.sin(t * 7) * 0.08;
+      holdSeed(); // biji tetap di paruh mengikuti kepakan
     },
   };
 }

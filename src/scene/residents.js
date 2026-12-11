@@ -125,17 +125,19 @@ export function createResidents(root, { log, beetle, motion = {} }) {
 
   const sq = squirrel();
   sq.name = 'Squirrel';
-  sq.position.set(-4.85, 0.36, 0.05);
-  sq.rotation.y = 0.35;
   const ms = mouse();
-  ms.position.set(-2.05, 0.12, 0.3);
   const fr = frog();
-  // katak duduk di sisi depan batang yang lembap (di atas rumput)
-  fr.position.set(-1.2, 0.2, 0.33);
-  fr.rotation.y = 0.35;
   const wp = woodpecker();
-  wp.position.set(0.02, 0.12, 0.36);
   root.add(sq, ms, fr, wp);
+
+  // serangga kecil yang beterbangan di dekat katak, dan lidah katak untuk menangkapnya
+  const fly = part(blob(0.018), M.eye, [0, 0, 0]);
+  fly.name = 'Fly';
+  const tongue = part(new CylinderGeometry(0.006, 0.006, 1, 4), M.pink, [0, 0, 0]);
+  tongue.geometry.translate(0, 0.5, 0);
+  tongue.geometry.rotateX(Math.PI / 2); // sepanjang +z, pangkal di titik asal
+  tongue.name = 'Tongue';
+  root.add(fly, tongue);
 
   const beetleHost = beetle ?? new Group();
   if (!beetle) root.add(beetleHost);
@@ -150,9 +152,30 @@ export function createResidents(root, { log, beetle, motion = {} }) {
     { id: 'seedling', object: seedling, anchor: anchorAt(seedling, 0.35), pop: false },
   ];
 
+  const resetPose = () => {
+    sq.position.set(SQ_HOME, logTopY(SQ_HOME) + 0.02, 0.05);
+    sq.rotation.set(0, 0.35, 0);
+    sq.userData.head.rotation.set(0, 0, 0);
+    sq.userData.tail.rotation.set(0, 0, 0);
+    ms.position.copy(MOUSE_HOLE);
+    ms.rotation.set(0, 0, 0);
+    fr.position.copy(FROG_HOME);
+    fr.rotation.set(0, 0.35, 0);
+    fr.userData.throat.scale.set(1, 0.7, 0.8);
+    wp.position.set(0.02, 0.12, 0.36);
+    wp.userData.body.rotation.set(0, 0, 0);
+    wp.rotation.set(0, 0, 0);
+    tongue.visible = false;
+    fly.position.copy(FROG_HOME).add(new Vector3(0.25, 0.25, 0.1));
+  };
+  resetPose();
+
   const still = () => motion.reducedMotion;
+  let alive = false;
+  const tmp = new Vector3();
   return {
     list,
+    parts: { tongue, fly },
     apply(state) {
       const r = state.residents ?? [];
       list.forEach((res, k) => {
@@ -160,31 +183,97 @@ export function createResidents(root, { log, beetle, motion = {} }) {
         res.object.visible = v > 0.001;
         if (res.pop) res.object.scale.setScalar(backOut(v) * SIZE);
       });
-      // bibit tumbuh di atas batang
       seedling.scale.setScalar(Math.max(1e-4, backOut(r[6] ?? 0) * 0.55));
-      // pose dasar dipulihkan tiap apply (hasil tidak bergantung riwayat)
-      sq.userData.head.rotation.set(0, 0, 0);
-      sq.userData.tail.rotation.set(0, 0, 0);
-      fr.userData.throat.scale.set(1, 0.7, 0.8);
-      wp.userData.body.rotation.set(0, 0, 0);
-      ms.position.z = 0.3;
-      fr.position.y = 0.2;
+      resetPose(); // hasil apply tidak bergantung riwayat; update menambahkan gerak hidup
+      alive = fr.visible;
+      fly.visible = alive;
     },
-    /** Gerak hidup berbasis waktu; diam saat reduced motion. */
+    /** Kegiatan sehari-hari berbasis waktu (berulang, berbeda fase); diam saat reduced motion. */
     update(t) {
       if (still()) return;
-      // tupai: menggerogoti biji, sesekali menoleh, ekor berkedut
-      sq.userData.head.rotation.x = Math.sin(t * 9) * 0.06;
-      sq.userData.head.rotation.y = Math.sin(t * 0.7) > 0.6 ? 0.6 : 0;
-      sq.userData.tail.rotation.x = Math.pow(Math.max(0, Math.sin(t * 1.3)), 8) * 0.35;
-      // tikus: mengintip keluar-masuk lubang
-      ms.position.z = 0.3 + 0.07 * (0.5 + 0.5 * Math.sin(t * 0.9));
-      // katak: tenggorokan mengembang
-      const th = 0.7 + 0.35 * Math.max(0, Math.sin(t * 3.1));
-      fr.userData.throat.scale.set(1 + (th - 0.7), th, 0.8 + (th - 0.7));
-      // pelatuk: mematuk cepat beberapa kali, lalu jeda
-      const ph = t % 2.4;
-      wp.userData.body.rotation.x = ph < 0.6 ? Math.max(0, Math.sin(ph * 42)) * 0.32 : 0;
+
+      // --- tupai (siklus 11 dtk): menggerogoti → menoleh → melompat menyusuri batang →
+      //     duduk mengamati tikus → kembali → merapikan bulu
+      {
+        const u = t % 11;
+        const { head, tail } = sq.userData;
+        let x = SQ_HOME, hop = 0, yaw = 0.35;
+        if (u < 3) head.rotation.x = Math.sin(t * 9) * 0.07;
+        else if (u < 4.2) { head.rotation.y = Math.sin((u - 3) * 5) * 0.7; tail.rotation.x = Math.max(0, Math.sin((u - 3) * 9)) * 0.4; }
+        else if (u < 5) { const p = (u - 4.2) / 0.8; x = lerp(SQ_HOME, SQ_AWAY, p); hop = Math.abs(Math.sin(p * Math.PI * 2)); yaw = Math.PI / 2; tail.rotation.x = 0.35; }
+        else if (u < 7.5) {
+          x = SQ_AWAY;
+          // menoleh ke arah tikus yang sedang mencari makan
+          ms.getWorldPosition(tmp);
+          head.rotation.y = clampAbs(Math.atan2(tmp.x - x, tmp.z - 0.05) - yaw, 0.9);
+          head.rotation.x = Math.sin(t * 2) * 0.05;
+        } else if (u < 8.3) { const p = (u - 7.5) / 0.8; x = lerp(SQ_AWAY, SQ_HOME, p); hop = Math.abs(Math.sin(p * Math.PI * 2)); yaw = -Math.PI / 2; tail.rotation.x = 0.35; }
+        else { head.rotation.x = 0.35 + Math.sin(t * 12) * 0.08; tail.rotation.x = 0.2 + Math.sin(t * 3) * 0.1; }
+        sq.position.set(x, logTopY(x) + 0.02 + hop * 0.12, 0.05);
+        sq.rotation.y = yaw;
+      }
+
+      // --- tikus (siklus 9,5 dtk): mengintip → berlari keluar → mencari makan → kembali ke lubang
+      {
+        const u = (t + 2) % 9.5;
+        if (u < 2) ms.position.z = MOUSE_HOLE.z + 0.06 * (0.5 + 0.5 * Math.sin(u * 4));
+        else if (u < 2.7) { const p = smooth((u - 2) / 0.7); ms.position.lerpVectors(MOUSE_HOLE, MOUSE_OUT, p); ms.position.y += Math.abs(Math.sin(p * Math.PI * 3)) * 0.02; ms.rotation.y = 0.6; }
+        else if (u < 5.5) {
+          ms.position.copy(MOUSE_OUT);
+          ms.position.x += Math.sin((u - 2.7) * 1.3) * 0.08;
+          ms.rotation.y = Math.sin((u - 2.7) * 1.3) > 0 ? 1.2 : -0.4;
+          ms.rotation.x = Math.max(0, Math.sin(t * 10)) * 0.25; // mengendus & mengunyah
+        } else if (u < 6.2) { const p = smooth((u - 5.5) / 0.7); ms.position.lerpVectors(MOUSE_OUT, MOUSE_HOLE, p); ms.rotation.y = Math.PI + 0.6; }
+        else ms.position.z = MOUSE_HOLE.z - 0.04;
+      }
+
+      // --- katak (siklus 8 dtk): tenggorokan mengembang, mengikuti serangga, menjulurkan lidah, melompat kecil
+      {
+        const u = t % 8;
+        const caught = u > 3.15 && u < 6;
+        const w = t * 1.6;
+        fly.position.set(FROG_HOME.x + Math.cos(w) * 0.32, FROG_HOME.y + 0.24 + Math.sin(w * 2) * 0.06, FROG_HOME.z + 0.1 + Math.sin(w) * 0.2);
+        fly.visible = alive && !caught;
+        const th = 0.7 + 0.35 * Math.max(0, Math.sin(t * 3.1));
+        fr.userData.throat.scale.set(1 + (th - 0.7), th, 0.8 + (th - 0.7));
+        // badan berputar pelan mengikuti serangga
+        const look = Math.atan2(fly.position.x - FROG_HOME.x, fly.position.z - FROG_HOME.z);
+        fr.rotation.y = caught ? 0.35 : look;
+        if (u > 3 && u < 3.25 && alive) {
+          tongue.visible = true;
+          const mouth = tmp.set(0, 0.06, 0.09).multiplyScalar(SIZE).applyEuler(fr.rotation).add(fr.position);
+          tongue.position.copy(mouth);
+          tongue.lookAt(fly.position);
+          tongue.scale.set(1, 1, mouth.distanceTo(fly.position) * Math.sin(((u - 3) / 0.25) * Math.PI));
+        } else tongue.visible = false;
+        if (u > 6.2 && u < 6.7) {
+          const p = (u - 6.2) / 0.5;
+          fr.position.y = FROG_HOME.y + Math.sin(p * Math.PI) * 0.12;
+          fr.position.x = FROG_HOME.x + Math.sin(p * Math.PI) * 0.04;
+        }
+      }
+
+      // --- pelatuk (siklus 10 dtk): mematuk beruntun, naik sedikit di tunggul, menoleh, turun lagi
+      {
+        const u = t % 10;
+        const body = wp.userData.body;
+        if (u < 7) { const ph = u % 2.4; body.rotation.x = ph < 0.6 ? Math.max(0, Math.sin(ph * 42)) * 0.32 : 0; }
+        else if (u < 7.4) wp.position.y = 0.12 + smooth((u - 7) / 0.4) * 0.08;
+        else if (u < 9) { wp.position.y = 0.2; wp.rotation.y = Math.sin((u - 7.4) * 4) * 0.5; }
+        else wp.position.y = 0.2 - smooth((u - 9) / 0.5) * 0.08;
+      }
     },
   };
 }
+
+// --- posisi dasar & lintasan (ruang pulau)
+const SQ_HOME = -4.85;
+const SQ_AWAY = -4.25;
+const MOUSE_HOLE = new Vector3(-2.05, 0.12, 0.3);
+const MOUSE_OUT = new Vector3(-1.72, -0.02, 0.66);
+const FROG_HOME = new Vector3(-1.2, 0.2, 0.33);
+/** Tinggi permukaan atas batang (pangkal x −0.45, turun 0.06 per satuan ke arah −x). */
+const logTopY = x => 0.6 + (x + 0.45) * 0.06;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+const clampAbs = (v, m) => Math.max(-m, Math.min(m, v));

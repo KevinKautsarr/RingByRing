@@ -68,6 +68,7 @@ export function createHabitatController({ log, critters, seed, motion = {} }) {
     root,
     newSeed,
     residents: residents.list,
+    critterParts: residents.parts,
     apply(state) {
       log.visible = state.habitatVisible;
       setFade(state.habitatVisible ? state.logBlend : 1);
