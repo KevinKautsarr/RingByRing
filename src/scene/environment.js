@@ -1,11 +1,27 @@
-import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry } from 'three';
+import {
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PlaneGeometry,
+} from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scatterOnDisc } from '../core/scatter.js';
 import { lerpHex } from '../core/color.js';
 import { hash01 } from '../core/easing.js';
 import { applyWind } from './wind.js';
 
-const WEDGE = [45, 135]; // cutaway di sisi +Z, dalam derajat atan2(z, x)
+const WEDGE = [45, 135];
+const LITTER = 260;
+const LITTER_COLORS = ['#D9822B', '#C4432B', '#E0B13A', '#B5462E', '#8A5A2B'];
+
+/** Daun gugur pipih berbentuk belah ketupat (4 segitiga, sedikit melengkung). */
+function leafGeometry() {
+  const g = new BufferGeometry();
+  const v = [0, 0, -0.07, 0.035, 0.008, 0, 0, 0.004, 0.07, -0.035, 0.008, 0];
+  const idx = [0, 1, 3, 1, 2, 3];
+  g.setIndex(idx);
+  g.setAttribute('position', new Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+} // cutaway di sisi +Z, dalam derajat atan2(z, x)
 const SNOW = '#F7F9FB';
 const STORM_CLOUD = '#59606E';
 
@@ -27,7 +43,9 @@ export function scatterLayout() {
     }
   });
   const pebbles = scatterOnDisc({ count: 60, radius: 3.9, minRadius: 3.3, seed: 13, excludeAngle: WEDGE });
-  return { grass, flowerCenters, flowers, pebbles };
+  // serasah: lebih rapat di bawah kanopi (r 0.5–3.2)
+  const litter = scatterOnDisc({ count: LITTER, radius: 3.2, minRadius: 0.5, seed: 21, excludeAngle: WEDGE });
+  return { grass, flowerCenters, flowers, pebbles, litter };
 }
 
 /** Gabungkan semua mesh di bawah `node` menjadi satu geometri (dengan group per material). */
@@ -122,6 +140,28 @@ export function createEnvironment(scene, { environment }, motion) {
   pebbles.name = 'PebbleInstances';
   environment.add(pebbles);
 
+  // --- serasah daun di tanah (musim gugur), muncul acak sesuai urutan hash
+  const litterPts = layout.litter;
+  const litter = new InstancedMesh(leafGeometry(), new MeshStandardMaterial({ roughness: 0.9, side: DoubleSide, flatShading: true }), LITTER);
+  litter.name = 'LeafLitter';
+  litter.receiveShadow = true;
+  {
+    const d = new Object3D();
+    const c = new Color();
+    const order = litterPts.map((_, i) => i).sort((a, b) => hash01(a + 500) - hash01(b + 500));
+    order.forEach((src, i) => {
+      const p = litterPts[src];
+      d.position.set(p.x, islandY(p.x, p.z) + 0.012, p.z);
+      d.rotation.set((hash01(src + 7) - 0.5) * 0.5, p.rotY, (hash01(src + 9) - 0.5) * 0.5);
+      d.scale.setScalar(p.scale);
+      d.updateMatrix();
+      litter.setMatrixAt(i, d.matrix);
+      litter.setColorAt(i, c.set(LITTER_COLORS[Math.floor(hash01(src + 3) * LITTER_COLORS.length)]));
+    });
+  }
+  litter.count = 0;
+  environment.add(litter);
+
   // --- objek bernama
   const bushes = all('Bush_');
   const bushMat = bushes[0]?.material?.clone();
@@ -155,12 +195,14 @@ export function createEnvironment(scene, { environment }, motion) {
   let wind = 0;
 
   return {
-    groups: { grass, flowers, pebbles, sea },
+    groups: { grass, flowers, pebbles, sea, litter },
     flowerCenters: centers.map(c => ({ x: c.x, z: c.z })),
     apply(state) {
       const { palette, snowCover } = state;
       grass.material.color.set(lerpHex(lerpHex(palette.ground, '#1F2A24', 0.12), SNOW, snowCover));
       if (farMat) farMat.color.set(lerpHex(palette.skyBottom, '#5A5048', 0.3));
+
+      litter.count = Math.round(state.leafLitter * LITTER);
 
       const fs = state.flowerScale;
       flowers.visible = fs > 0.001;

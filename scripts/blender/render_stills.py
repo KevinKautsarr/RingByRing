@@ -44,11 +44,6 @@ def shift_lightness(hex_color, dl):
     return '#' + ''.join(f'{round(x * 255):02x}' for x in (r, g, bb))
 
 
-def hash01(i):
-    x = math.sin(i * 127.1 + 311.7) * 43758.5453
-    return x - math.floor(x)
-
-
 def back_out(t):
     if t <= 0:
         return 0.0
@@ -293,18 +288,18 @@ def main():
         tree_root.rotation_euler = (0, -s['fallAngle'], 0)
         hide(tree_root, not (s['treeVisible'] and g > 0))
         trunk.scale = (0.05 + 0.95 * g,) * 3
+        tp = ch['tree']  # pose per gugus dari src/core/treePose.js (sama dengan situs)
         for o, level in branches:
-            o.scale = (back_out(clamp01((g - level * 0.25) / 0.25)),) * 3
-        autumn = cid == 'gugur'
+            o.scale = (tp['branch'][str(level)],) * 3
         for i, (o, m) in enumerate(zip(leaves, leaf_mats)):
-            o.scale = (s['leafScale'],) * 3
-            o.hide_render = o.hide_render or s['leafScale'] <= 0
+            sc = tp['leafScale'][i]
+            o.scale = (sc,) * 3
+            o.hide_render = o.hide_render or sc <= 0.001
             if m:
-                accent = autumn and i % 3 == 0
-                base = pal['accent'] if accent else s['leafColor']
-                set_color(m, base if accent else shift_lightness(base, (hash01(i) - 0.5) * 0.16))
-        for o in blossoms:
-            o.hide_render = o.hide_render or not s['blossomVisible']
+                set_color(m, tp['leafColor'][i])
+        for j, o in enumerate(sorted(blossoms, key=lambda o: o.name)):
+            o.scale = (tp['blossom'][j],) * 3
+            o.hide_render = o.hide_render or tp['blossom'][j] <= 0.001
 
         # biji & tunas
         tunas = cid == 'tunas'

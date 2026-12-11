@@ -58,3 +58,27 @@ test('restart button appears at the end and restarts', () => {
   btn.click();
   expect(onRestart).toHaveBeenCalled();
 });
+
+import { runRestart, createCurtain } from '../src/ui/restartButton.js';
+test('restart hides the jump behind a curtain: cover → jump → reveal → focus', async () => {
+  const log = [];
+  const curtain = { cover: async () => log.push('cover'), reveal: async () => log.push('reveal') };
+  await runRestart({ curtain, jumpToTop: () => log.push('jump'), focus: () => log.push('focus'), reducedMotion: false });
+  expect(log).toEqual(['cover', 'jump', 'reveal', 'focus']);
+});
+test('restart under reduced motion jumps instantly without a curtain', async () => {
+  const log = [];
+  const curtain = { cover: async () => log.push('cover'), reveal: async () => log.push('reveal') };
+  await runRestart({ curtain, jumpToTop: () => log.push('jump'), focus: () => log.push('focus'), reducedMotion: true });
+  expect(log).toEqual(['jump', 'focus']);
+});
+test('curtain element is decorative and starts hidden', async () => {
+  const c = createCurtain(document.body);
+  const el = document.querySelector('.curtain');
+  expect(el.getAttribute('aria-hidden')).toBe('true');
+  expect(el.style.opacity).toBe('0');
+  await c.cover(10);
+  expect(el.style.opacity).toBe('1');
+  await c.reveal(10);
+  expect(el.style.opacity).toBe('0');
+});

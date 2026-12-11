@@ -15,9 +15,18 @@ try {
   const { sampleCamera } = await server.ssrLoadModule('/src/core/cameraPath.js');
   const { scatterLayout } = await server.ssrLoadModule('/src/scene/environment.js');
   const keys = (await server.ssrLoadModule('/src/core/data/cameraKeys.json')).default;
+  const pose = await server.ssrLoadModule('/src/core/treePose.js');
+  const N = 64; // lebih dari jumlah gugus/bunga di tree.glb; Blender memakai indeks yang ada
+  const treePose = s => ({
+    branch: { 1: pose.branchScale(1, s.growth, s.decay), 2: pose.branchScale(2, s.growth, s.decay), 3: pose.branchScale(3, s.growth, s.decay) },
+    leafScale: Array.from({ length: N }, (_, i) => pose.leafScaleFor(i, s)),
+    leafColor: Array.from({ length: N }, (_, i) => pose.leafColorFor(i, s)),
+    blossom: Array.from({ length: N }, (_, j) => pose.blossomScaleFor(j, s)),
+    opacity: pose.treeOpacity(s),
+  });
   const chapters = keys.filter(k => k.id !== 'akhir').map(k => {
     const s = getSceneState(k.at);
-    return { id: k.id, camera: sampleCamera(k.at), state: s };
+    return { id: k.id, camera: sampleCamera(k.at), state: s, tree: treePose(s) };
   });
   payload = { chapters, layout: scatterLayout() };
 } finally {

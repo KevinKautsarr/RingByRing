@@ -57,18 +57,51 @@ function growthOf(i, l) {
   return 1;
 }
 
-function leafScaleOf(id, l, growth) {
-  if (growth < 0.8) return 0;
+/**
+ * Skala kanopi keseluruhan. Kemunculan, gugur, dan lapuk per gugus daun diatur di treePose.js,
+ * sehingga daun muncul sejak pohon masih kecil dan rontok satu per satu.
+ */
+function leafScaleOf(id, l) {
   switch (id) {
-    case 'tumbuh': return clamp01((growth - 0.8) / 0.2);
-    case 'semi':
-    case 'panas': return 1;
-    case 'gugur': return lerp(1, 0.3, l);
-    case 'dingin': return lerp(0.3, 0, clamp01(l / 0.2));
+    case 'tumbuh': return 1;
+    case 'semi': return lerp(1, 1.04, l);
+    case 'panas': return lerp(1.04, 1.08, clamp01(l / 0.4));
+    case 'gugur': return 1.08;
     case 'tumbang': return lerp(0, 0.6, clamp01(l / 0.3));
     case 'rumah': return 0.6;
-    default: return 0;
+    default: return 0; // intro, biji, tunas, dingin
   }
+}
+
+/** Musim gugur: 0 = semua hijau, 1 = semua gugus sudah berganti warna (bertahap per gugus). */
+function autumnOf(id, l) {
+  if (id === 'gugur') return clamp01(l / 0.6);
+  if (id === 'dingin') return 1;
+  return 0;
+}
+
+/** Rontok daun: gugus berguguran satu per satu di paruh akhir musim gugur. */
+const leafDropOf = (id, l) => (id === 'gugur' ? clamp01((l - 0.4) / 0.6) : id === 'dingin' ? 1 : 0);
+
+/** Serasah di tanah: menumpuk saat daun rontok, lalu tertimbun salju. */
+function leafLitterOf(id, l) {
+  if (id === 'gugur') return clamp01((l - 0.35) / 0.6);
+  if (id === 'dingin') return 1 - clamp01(l / 0.3);
+  return 0;
+}
+
+/** Bunga: mekar bertahap di awal semi, berguguran di awal panas. */
+function blossomOf(id, l) {
+  if (id === 'semi') return clamp01(l / 0.35);
+  if (id === 'panas') return 1 - clamp01(l / 0.25);
+  return 0;
+}
+
+/** Pohon tumbang melapuk: ranting & daun menyusut (akhir tumbang → awal rumah). */
+function decayOf(id, l) {
+  if (id === 'tumbang') return lerp(0, 0.6, clamp01((l - 0.85) / 0.15));
+  if (id === 'rumah') return lerp(0.6, 1, clamp01(l / 0.1));
+  return 0;
 }
 
 function snowOf(id, l) {
@@ -77,11 +110,15 @@ function snowOf(id, l) {
   return 0;
 }
 
+// Kilat menyambar pohon tepat di STRIKE, lalu pohon mulai roboh.
+const STRIKE = 0.36;
+const FALL_START = 0.38;
+
 function fallOf(id, l) {
   if (id === 'rumah') return FALL_MAX;
-  if (id !== 'tumbang' || l < 0.4) return 0;
+  if (id !== 'tumbang' || l < FALL_START) return 0;
   if (l > 0.8) return FALL_MAX;
-  return easeInQuad((l - 0.4) / 0.4) * FALL_MAX;
+  return easeInQuad((l - FALL_START) / (0.8 - FALL_START)) * FALL_MAX;
 }
 
 function flowerOf(id, l) {
@@ -94,14 +131,18 @@ function flowerOf(id, l) {
   }
 }
 
-const PARTICLES = {
-  biji: { type: 'rain', density: 0.4 },
-  semi: { type: 'petal', density: 0.5 },
-  gugur: { type: 'leaf', density: 1 },
-  dingin: { type: 'snow', density: 1 },
-  tumbang: { type: 'rain', density: 1 },
-  rumah: { type: 'firefly', density: 0.4 },
-};
+function particlesOf(id, l) {
+  switch (id) {
+    case 'biji': return { type: 'rain', density: 0.4 };
+    case 'semi': return { type: 'petal', density: 0.35 + 0.15 * clamp01(l / 0.5) };
+    case 'panas': return l < 0.3 ? { type: 'petal', density: 0.5 * (1 - l / 0.3) } : { type: 'none', density: 0 };
+    case 'gugur': return { type: 'leaf', density: 0.3 + 0.7 * clamp01((l - 0.2) / 0.5) };
+    case 'dingin': return { type: 'snow', density: 1 };
+    case 'tumbang': return { type: 'rain', density: 1 };
+    case 'rumah': return { type: 'firefly', density: 0.4 };
+    default: return { type: 'none', density: 0 };
+  }
+}
 
 const pulse = (l, c, width = 0.03) => Math.max(0, 1 - Math.abs(l - c) / (width / 2));
 
@@ -125,23 +166,32 @@ export function getSceneState(progress) {
   const shadowMix = blendEdges(i, l, idx => (CHAPTERS[idx].id === 'dingin' ? '#6F86A6' : '#2B2440'), lerpHex);
   const undergroundDetail = blendEdges(i, l, idx => (['biji', 'tunas'].includes(CHAPTERS[idx].id) ? 1 : 0), lerp);
   const growth = growthOf(i, l);
+  const blossom = blossomOf(id, l);
+  const logBlend = id === 'rumah' ? clamp01(l / 0.12) : 0;
 
   return {
     chapter,
     palette,
     textTone: luminance(palette.skyBottom) < 0.4 ? 'paper' : 'ink',
     growth,
-    leafScale: leafScaleOf(id, l, growth),
+    leafScale: leafScaleOf(id, l),
     leafColor: palette.foliage,
-    blossomVisible: id === 'semi',
+    autumn: autumnOf(id, l),
+    leafDrop: leafDropOf(id, l),
+    leafLitter: leafLitterOf(id, l),
+    blossom,
+    blossomVisible: blossom > 0,
     snowCover: snowOf(id, l),
     fallAngle: fallOf(id, l),
-    treeVisible: id !== 'rumah' || l < 0.05,
-    habitatVisible: id === 'rumah' && l >= 0.05,
-    habitatGrowth: id === 'rumah' ? clamp01((l - 0.05) / 0.4) : 0,
+    treeVisible: id !== 'rumah' || l < 0.12,
+    decay: decayOf(id, l),
+    logBlend,
+    habitatVisible: id === 'rumah',
+    habitatGrowth: id === 'rumah' ? clamp01((l - 0.08) / 0.35) : 0,
     newSeedDrop: id === 'rumah' ? clamp01((l - 0.55) / 0.1) : 0,
-    particles: { ...(PARTICLES[id] ?? { type: 'none', density: 0 }) },
-    lightning: id === 'tumbang' ? Math.max(pulse(l, 0.2), pulse(l, 0.35)) : 0,
+    particles: particlesOf(id, l),
+    lightning: id === 'tumbang' ? Math.max(0.6 * pulse(l, 0.2), pulse(l, STRIKE, 0.04)) : 0,
+    strike: id === 'tumbang' ? pulse(l, STRIKE, 0.07) : 0,
     atmosphere,
     sunMoonMix,
     shadowTint: lerpHex(palette.ground, shadowMix, 0.5),

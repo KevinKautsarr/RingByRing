@@ -96,3 +96,15 @@ test('island bob amplitude and period', () => {
   expect(a.islandOffset(1.5)).toBeCloseTo(0.05, 3);
   expect(a.islandOffset(6)).toBeCloseTo(a.islandOffset(0), 6);
 });
+test('fallen leaves on the ground follow leafLitter', () => {
+  const env = createEnvironment(new THREE.Scene(), fakeEnvAssets(), desktopMotion);
+  env.apply(stateAt('panas', 0.5));
+  expect(env.groups.litter.count).toBe(0);
+  env.apply(stateAt('gugur', 0.6));
+  const mid = env.groups.litter.count;
+  env.apply(stateAt('gugur', 0.95));
+  expect(env.groups.litter.count).toBeGreaterThan(mid);
+  expect(mid).toBeGreaterThan(0);
+  env.apply(stateAt('dingin', 0.6));
+  expect(env.groups.litter.count).toBe(0);
+});

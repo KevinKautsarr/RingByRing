@@ -72,3 +72,16 @@ test('particles with zero budget stay empty', () => {
   p.update(0.016, 1);
   expect(p.mesh.count).toBe(0);
 });
+test('log fades in as the fallen tree fades out', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController(a);
+  h.apply(stateAt('rumah', 0.05));
+  const m = a.log.getObjectByName('Log').material;
+  expect(a.log.visible).toBe(true);
+  expect(m.transparent).toBe(true);
+  expect(m.opacity).toBeGreaterThan(0);
+  expect(m.opacity).toBeLessThan(1);
+  h.apply(stateAt('rumah', 0.5));
+  expect(a.log.getObjectByName('Log').material.opacity).toBe(1);
+  expect(a.log.getObjectByName('Log').material.transparent).toBe(false);
+});

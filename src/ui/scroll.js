@@ -48,13 +48,6 @@ export function initScroll({ trigger, motion, onProgress, fade = swap => swap() 
       const y = yFor(r.start + (r.end - r.start) * restLocal(r.id));
       window.scrollTo({ top: y, behavior: motion.reducedMotion ? 'auto' : 'smooth' });
     },
-    scrollToTop(duration) {
-      if (duration <= 0) return Promise.resolve(window.scrollTo(0, 0));
-      const s = { y: window.scrollY };
-      return new Promise(resolve => {
-        gsap.to(s, { y: 0, duration, ease: 'power2.inOut', onUpdate: () => window.scrollTo(0, s.y), onComplete: resolve });
-      });
-    },
     refresh() {
       ScrollTrigger.refresh();
       handle(st.progress);

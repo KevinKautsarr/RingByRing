@@ -151,3 +151,10 @@ body[data-tone='paper'] .chapter__text {
 @media (prefers-reduced-motion: reduce) {
   .loader, .loader__ring { transition: none; }
 }
+
+/* ---- tirai "Ulangi dari awal" */
+.curtain {
+  position: fixed; inset: 0; z-index: 20; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 60%, #2b211b 0%, var(--ink) 70%);
+}
+.curtain.is-active { pointer-events: auto; }

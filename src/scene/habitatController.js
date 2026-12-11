@@ -34,6 +34,28 @@ export function createHabitatController({ log, critters, seed }) {
   const snail = critters.getObjectByName('Snail');
   for (const c of [beetle, snail]) if (c) log.add(c);
 
+  // Material batang & tunggul milik sendiri, agar bisa memudar masuk tanpa memengaruhi aset lain.
+  const fadeMats = [];
+  for (const name of ['Log', 'Stump']) {
+    log.getObjectByName(name)?.traverse(o => {
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone();
+        fadeMats.push(o.material);
+      }
+    });
+  }
+  let lastFade = 1;
+  const setFade = v => {
+    if (v === lastFade) return;
+    for (const m of fadeMats) {
+      const t = v < 1;
+      if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; }
+      m.opacity = v;
+      m.depthWrite = !t;
+    }
+    lastFade = v;
+  };
+
   const newSeed = seed.clone(true);
   newSeed.name = 'NewSeed';
   root.add(newSeed);
@@ -43,6 +65,7 @@ export function createHabitatController({ log, critters, seed }) {
     newSeed,
     apply(state) {
       log.visible = state.habitatVisible;
+      setFade(state.habitatVisible ? state.logBlend : 1);
       staggered(moss, state.habitatGrowth);
       staggered(mushrooms, state.habitatGrowth);
       newSeed.visible = state.habitatVisible && state.newSeedDrop > 0;

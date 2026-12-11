@@ -18,7 +18,8 @@ import { renderChapters, applyTextState } from './ui/story.js';
 import { initScroll } from './ui/scroll.js';
 import { createProgressNav } from './ui/progressNav.js';
 import { createScrollHint } from './ui/scrollHint.js';
-import { createRestartButton } from './ui/restartButton.js';
+import { createCurtain, createRestartButton, runRestart } from './ui/restartButton.js';
+import { createLightningBolt } from './scene/lightningBolt.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
 history.scrollRestoration = 'auto';
@@ -36,11 +37,18 @@ const ui = document.body;
 const hint = createScrollHint(ui);
 let scroll = null;
 const nav = createProgressNav(ui, CHAPTERS, { onSelect: i => scroll?.scrollToChapter(i) });
+const curtain = createCurtain(ui);
 const restart = createRestartButton(ui, {
-  async onRestart() {
-    await scroll.scrollToTop(motion.reducedMotion ? 0 : 2.5);
-    sections[0].querySelector('h2').focus({ preventScroll: true });
-  },
+  onRestart: () => runRestart({
+    curtain,
+    reducedMotion: motion.reducedMotion,
+    jumpToTop() {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      // tanpa inersia: jangan "memutar balik" seluruh cerita di belakang tirai
+      targetProgress = progress = scroll.progress;
+    },
+    focus: () => sections[0].querySelector('h2').focus({ preventScroll: true }),
+  }),
 });
 
 // targetProgress = posisi scroll; progress = yang ditampilkan (mengejar target dengan inersia, spec §8).
@@ -160,6 +168,7 @@ async function setup3d(assets, signal) {
 
   const tree = createTreeController(assets);
   controllers.push(tree);
+  controllers.push(createLightningBolt(stage.scene, assets.tree));
   animated.push({ update: (_dt, t) => tree.update(t) });
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });

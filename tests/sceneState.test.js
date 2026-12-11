@@ -2,7 +2,7 @@ import { getSceneState } from '../src/core/sceneState.js';
 import { lerpHex } from '../src/core/color.js';
 import palettes from '../src/core/data/palettes.json';
 import atmosphere from '../src/core/data/atmosphere.json';
-import { at } from './helpers.js';
+import { at, stateAt } from './helpers.js';
 
 test('no tree growth before tumbuh, full after', () => {
   expect(getSceneState(at('tunas', 0.9)).growth).toBe(0);
@@ -48,4 +48,17 @@ test('text only fully visible inside the hold zone', () => {
 test('never returns NaN for any progress', () => {
   for (let p = -0.1; p <= 1.1; p += 0.001)
     for (const v of Object.values(getSceneState(p))) if (typeof v === 'number') expect(Number.isNaN(v)).toBe(false);
+});
+
+test('lightning strike happens right before the fall', () => {
+  expect(stateAt('tumbang', 0.36).strike).toBe(1);
+  expect(stateAt('tumbang', 0.3).strike).toBe(0);
+  expect(stateAt('tumbang', 0.37).fallAngle).toBe(0);
+  expect(stateAt('tumbang', 0.5).fallAngle).toBeGreaterThan(0);
+  expect(stateAt('tumbang', 0.36).lightning).toBe(1);
+});
+test('fallen leaves pile up in autumn and get covered by snow', () => {
+  expect(stateAt('panas', 0.5).leafLitter).toBe(0);
+  expect(stateAt('gugur', 0.9).leafLitter).toBeGreaterThan(stateAt('gugur', 0.5).leafLitter);
+  expect(stateAt('dingin', 0.6).leafLitter).toBe(0);
 });

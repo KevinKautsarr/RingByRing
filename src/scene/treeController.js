@@ -1,8 +1,9 @@
-import { Color, Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { lerpHex } from '../core/color.js';
 import { CHAPTERS } from '../core/chapters.js';
 
-import { backOut, clamp01, hash01, lerp } from '../core/easing.js';
+import { clamp01, lerp } from '../core/easing.js';
+import { blossomScaleFor, branchScale, leafColorFor, leafScaleFor, treeOpacity } from '../core/treePose.js';
 
 const IDX = Object.fromEntries(CHAPTERS.map((c, i) => [c.id, i]));
 const SEED_POS = [0, -0.5, 0];
@@ -33,14 +34,26 @@ function ownMaterials(node) {
 export function createTreeController({ tree, seed, sprout, terrain }) {
   const trunk = tree.getObjectByName('Trunk');
   const branches = collect(tree, 'Branch_').map(o => ({ o, level: Number(o.name.split('_')[1]) }));
-  const leaves = collect(tree, 'Leaves_').map((o, i) => ({ o, mats: ownMaterials(o), jitter: (hash01(i) - 0.5) * 0.16 }));
+  const leaves = collect(tree, 'Leaves_').map(o => ({ o, mats: ownMaterials(o) }));
   const blossoms = collect(tree, 'Blossom_');
   const seedL = seed.getObjectByName('Seed_L');
   const seedR = seed.getObjectByName('Seed_R');
   const ground = terrain.getObjectByName('Terrain');
   const groundMats = ground ? ownMaterials(ground) : [];
-  const tmp = new Color();
-  const hsl = { h: 0, s: 0, l: 0 };
+  // Semua material pohon (untuk memudar menjadi batang tumbang di bab rumah).
+  const treeMats = new Set();
+  tree.traverse(o => { if (o.isMesh && o.material) treeMats.add(o.material); });
+  let lastOpacity = 1;
+  const setOpacity = v => {
+    if (v === lastOpacity) return;
+    for (const m of treeMats) {
+      const t = v < 1;
+      if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; }
+      m.opacity = v;
+      m.depthWrite = !t;
+    }
+    lastOpacity = v;
+  };
 
   seed.position.set(...SEED_POS);
 
@@ -63,23 +76,24 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
       const { growth, chapter } = state;
       wind = state.atmosphere?.wind ?? 0;
 
-      // --- pohon
+      // --- pohon (pose per gugus dari treePose.js)
       trunk.scale.setScalar(lerp(0.05, 1, growth));
-      for (const { o, level } of branches) {
-        o.scale.setScalar(backOut(clamp01((growth - level * 0.25) / 0.25)));
-      }
-      const autumn = chapter.id === 'gugur';
-      leaves.forEach(({ o, mats, jitter }, i) => {
-        o.scale.setScalar(state.leafScale);
-        o.visible = state.leafScale > 0;
-        const base = autumn && i % 3 === 0 ? state.palette.accent : state.leafColor;
-        tmp.set(base).getHSL(hsl);
-        tmp.setHSL(hsl.h, hsl.s, clamp01(hsl.l + (autumn && i % 3 === 0 ? 0 : jitter)));
-        for (const m of mats) m.color.copy(tmp);
+      for (const { o, level } of branches) o.scale.setScalar(branchScale(level, growth, state.decay));
+      leaves.forEach(({ o, mats }, i) => {
+        const sc = leafScaleFor(i, state);
+        o.scale.setScalar(sc);
+        o.visible = sc > 0.001;
+        const hex = leafColorFor(i, state);
+        for (const m of mats) m.color.set(hex);
       });
-      for (const b of blossoms) b.visible = state.blossomVisible;
+      blossoms.forEach((b, j) => {
+        const sc = blossomScaleFor(j, state);
+        b.scale.setScalar(sc);
+        b.visible = sc > 0.001;
+      });
       tree.rotation.set(0, 0, state.fallAngle);
       tree.visible = state.treeVisible && growth > 0;
+      setOpacity(Math.max(0, treeOpacity(state)));
 
       // --- biji: utuh sampai tunas, lalu dua belahan merekah
       const i = chapter.index;
