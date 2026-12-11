@@ -339,17 +339,18 @@ def build_tree(out):
     blossom_m = C.material('Blossom', '#F2B8C6')
     objs = []
 
-    H, R0, R1 = 6.0, 0.35, 0.08
+    # Batang kokoh dan sedikit lebih pendek; kanopi lebar dan seimbang.
+    H, R0, R1 = 5.2, 0.5, 0.14
     bm = bmesh.new()
     C.add_cone(bm, R0, R1, H, 8)
     trunk, trunk_world = C.make_object('Trunk', bm, [bark])
     objs.append(trunk)
 
     bm = bmesh.new()
-    for k in range(5):
-        a = k * 2 * math.pi / 5 + rng.uniform(-0.3, 0.3)
-        C.add_cone(bm, 0.12, 0.02, rng.uniform(0.7, 1.1), 5,
-                   Matrix.Translation((0, 0, 0.12)) @ C.look_rotation((math.cos(a), math.sin(a), -0.25)))
+    for k in range(6):
+        a = k * 2 * math.pi / 6 + rng.uniform(-0.2, 0.2)
+        C.add_cone(bm, 0.2, 0.03, rng.uniform(0.8, 1.2), 5,
+                   Matrix.Translation((0, 0, 0.15)) @ C.look_rotation((math.cos(a), math.sin(a), -0.22)))
     roots, _ = C.make_object('Roots', bm, [bark], parent=trunk, parent_world=trunk_world)
     objs.append(roots)
 
@@ -359,46 +360,52 @@ def build_tree(out):
         name = f'Branch_{level}_{counter[level]:02d}'
         counter[level] += 1
         bm = bmesh.new()
-        C.add_cone(bm, r0, r0 * 0.45, length, 6)
+        C.add_cone(bm, r0, r0 * 0.6, length, 6)
         world = Matrix.Translation(base) @ C.look_rotation(direction)
         ob, w = C.make_object(name, bm, [bark], parent=parent, parent_world=parent_world, world=world)
         objs.append(ob)
         return ob, w
 
-    def child_direction(parent_dir, spread_deg):
+    def child_direction(parent_dir, phase_deg, spread_deg, up=0.35):
+        """Anak cabang disebar merata mengelilingi induknya (fase tetap), bukan arah acak."""
         axis = parent_dir.orthogonal().normalized()
-        axis.rotate(Matrix.Rotation(rng.uniform(0, 2 * math.pi), 3, parent_dir))
+        axis.rotate(Matrix.Rotation(phase_deg * D2R, 3, parent_dir))
         d = parent_dir.copy()
         d.rotate(Matrix.Rotation(spread_deg * D2R, 3, axis))
-        return (d + Vector((0, 0, 0.3))).normalized()
+        return (d + Vector((0, 0, up))).normalized()
 
     tips = []
     l2_counts = [3, 2, 3, 2, 2]
     for k in range(5):
-        h = 2.5 + k * (2.5 / 4) + rng.uniform(-0.15, 0.15)
-        az = (k * 72 + rng.uniform(-12, 12)) * D2R
-        pitch = rng.uniform(35, 55) * D2R
+        # spiral: tiap cabang berikutnya berselang 144° sehingga kiri-kanan bergantian dan seimbang
+        h = 2.2 + k * 0.4 + rng.uniform(-0.08, 0.08)
+        az = (k * 144 + rng.uniform(-6, 6)) * D2R
+        pitch = rng.uniform(48, 60) * D2R
         d1 = Vector((math.sin(pitch) * math.cos(az), math.sin(pitch) * math.sin(az), math.cos(pitch)))
         r_trunk = R0 + (R1 - R0) * h / H
-        L1, r1 = 2.4 * rng.uniform(0.9, 1.1), max(0.05, 0.6 * r_trunk)
+        L1, r1 = 1.9 * rng.uniform(0.95, 1.05), max(0.08, 0.75 * r_trunk)
         b1, w1 = branch(1, trunk, trunk_world, Vector((0, 0, h)), d1, L1, r1)
         n2 = l2_counts[k]
         for j in range(n2):
-            t = 0.55 + 0.45 * (j + 1) / n2
-            d2 = child_direction(d1, rng.uniform(30, 50))
-            L2, r2 = L1 * 0.6, r1 * 0.6
+            t = 0.5 + 0.5 * (j + 1) / n2
+            d2 = child_direction(d1, j * 360 / n2 + rng.uniform(-20, 20), rng.uniform(30, 40))
+            L2, r2 = L1 * 0.65, r1 * 0.62
             b2, w2 = branch(2, b1, w1, w1 @ Vector((0, 0, t * L1)), d2, L2, r2)
             for m, t3 in enumerate((0.6, 1.0)):
-                d3 = child_direction(d2, rng.uniform(30, 50))
+                d3 = child_direction(d2, m * 180 + rng.uniform(-25, 25), rng.uniform(30, 40), up=0.45)
                 L3, r3 = L2 * 0.6, r2 * 0.6
                 b3, w3 = branch(3, b2, w2, w2 @ Vector((0, 0, t3 * L2)), d3, L3, r3)
                 tips.append((b3, w3, w3 @ Vector((0, 0, L3))))
 
+    cx = sum(t[2].x for t in tips) / len(tips)
+    cy = sum(t[2].y for t in tips) / len(tips)
+    print(f'[lingkar] canopy centre offset ({cx:.2f}, {cy:.2f}), top z {max(t[2].z for t in tips):.2f}')
+
     blossom_i = 0
     for i, (b3, w3, tip) in enumerate(tips):
-        radius = rng.uniform(0.6, 1.0)
+        radius = rng.uniform(0.85, 1.15)
         bm = bmesh.new()
-        C.add_ico(bm, (0, 0, 0), radius, 2, (1, 1, 0.85), 0.1, rng)
+        C.add_ico(bm, (0, 0, 0), radius, 2, (1, 1, 0.8), 0.1, rng)
         leaves, lw = C.make_object(f'Leaves_{i:02d}', bm, [leaf_m], parent=b3, parent_world=w3,
                                    world=Matrix.Translation(tip))
         objs.append(leaves)
