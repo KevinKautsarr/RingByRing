@@ -146,3 +146,9 @@ test('a cloud that drifts close to the camera fades out instead of covering the 
   const far = a.environment.getObjectByName('Cloud_03');
   expect(far.material.opacity).toBeGreaterThan(0.9);
 });
+
+test('no small rocks float around the island', () => {
+  const assets = fakeEnvAssets();
+  createEnvironment(new THREE.Scene(), assets, desktopMotion);
+  for (let i = 0; i < 5; i++) expect(assets.environment.getObjectByName(`FloatRock_0${i}`)?.visible ?? false).toBe(false);
+});

@@ -216,7 +216,9 @@ export function createEnvironment(scene, { environment }, motion) {
     c.o.position.z = Math.sin(c.a) * c.r;
   }
   const cloudMat = clouds.length ? clouds[0].o.material : null;
-  const rocks = all('FloatRock_').map(o => ({ o, r: Math.hypot(o.position.x, o.position.z), a: Math.atan2(o.position.z, o.position.x), y: o.position.y }));
+  // batu-batu kecil yang melayang di sekitar pulau tidak dipakai lagi
+  for (const o of all('FloatRock_')) o.visible = false;
+  const rocks = [];
   // Pulau jauh: didorong lebih jauh dan diwarnai mendekati langit agar tampak samar.
   const far = all('FarIsland_');
   const farMat = far[0]?.material?.clone();
