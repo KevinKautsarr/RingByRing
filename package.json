@@ -2,7 +2,7 @@
   "name": "lingkar-waktu",
   "version": "0.1.0",
   "private": true,
-  "description": "Lingkar Waktu — scrollytelling 3D siklus hidup sebatang pohon",
+  "description": "Ring by Ring (Lingkar Waktu) — scrollytelling 3D siklus hidup sebatang pohon",
   "type": "module",
   "scripts": {
     "dev": "vite",

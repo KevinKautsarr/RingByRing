@@ -13,7 +13,7 @@ test('renders 10 chapters with exact copy split into words, no eyebrow numbers',
   const els = renderChapters(document.body, chapters);
   expect(els).toHaveLength(10);
   expect(els[3].querySelector('.chapter__num')).toBeNull();
-  expect(els[0].querySelector('h2').textContent).toBe('Rings of Time');
+  expect(els[0].querySelector('h2').textContent).toBe('Ring by Ring');
   expect(els[0].querySelectorAll('h2 .word')).toHaveLength(3);
   expect(els[6].querySelector('.chapter__body').textContent).toBe(chapters[6].body);
   expect(els[3].style.height).toBe('180vh');
@@ -136,6 +136,6 @@ test('epilogue sums up the journey and shows only at the very end', () => {
 });
 test('all chapter copy is English', () => {
   expect(chapters.map(c => c.title)).toEqual([
-    'Rings of Time', 'The Seed', 'The Sprout', 'Growing', 'Spring', 'Summer', 'Autumn', 'Winter', 'The Fall', 'A New Home',
+    'Ring by Ring', 'The Seed', 'The Sprout', 'Growing', 'Spring', 'Summer', 'Autumn', 'Winter', 'The Fall', 'A New Home',
   ]);
 });

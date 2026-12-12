@@ -147,7 +147,7 @@ body[data-tone='paper'] .chapter__text {
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 @media (max-width: 767px) {
-  .chapter__sticky { align-items: flex-end; padding: 0 16px 96px; }
+  .chapter__sticky { align-items: flex-end; padding: 0 40px 96px 16px; } /* kolom kanan untuk nav */
   .chapter__text { padding: 20px 22px; max-width: none; }
   .nav { right: 8px; gap: 10px; }
   .nav__label, .nav:hover .nav__label, .nav:focus-within .nav__label { display: none; }
@@ -237,7 +237,7 @@ body[data-tone='paper'] .chapter__text {
 .epilogue.is-active { pointer-events: auto; }
 .is-static .chapter__sticky:has(.epilogue.is-active) .chapter__text { opacity: 0 !important; }
 @media (max-width: 767px) {
-  .epilogue { left: 16px; right: 16px; top: auto; bottom: 88px; translate: none; padding: 22px 22px; max-width: none; }
+  .epilogue { left: 16px; right: 40px; top: auto; bottom: 88px; translate: none; padding: 22px 22px; max-width: none; }
   .epilogue h2 { font-size: 40px; }
   .epilogue__body p { font-size: 14px; margin-bottom: 10px; }
   .epilogue__closing { font-size: 16px; }

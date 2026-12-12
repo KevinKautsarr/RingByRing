@@ -6,7 +6,7 @@ import { CHAPTERS, chapterRanges } from '../core/chapters.js';
  * `onProgress(p)` dipanggil saat slider/bab berubah.
  */
 export function createDebugPanel({ onProgress, renderer }) {
-  const gui = new GUI({ title: 'Rings of Time — debug' });
+  const gui = new GUI({ title: 'Ring by Ring — debug' });
   const ranges = chapterRanges();
   const params = { progres: 0, bab: CHAPTERS[0].id, fps: 0, drawCalls: 0, bab_aktif: '', growth: 0, leafScale: 0, fallDeg: 0, wind: 0 };
 
