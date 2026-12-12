@@ -2,6 +2,7 @@ import {
   BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, Vector3,
 } from 'three';
 import { soilOpen } from '../core/soilPlug.js';
+import { bodyMaterials, cutFaceGeometry, mossInstances, shellGeometry } from './islandBody.js';
 import { mulberry32 } from '../core/scatter.js';
 
 // "Sumbat" tanah: irisan 90° di depan pulau yang selama ini terpotong. Dibangun dari rumus yang sama
@@ -9,10 +10,9 @@ import { mulberry32 } from '../core/scatter.js';
 // Dua belahan (kiri/kanan garis tengah) bergeser memisah saat tanah terbelah, lalu kembali menutup.
 // Koordinat Blender (x, y, z) → three (x, z, -y).
 
-const ISLAND_R = 4, RIM_Z = -0.3, APEX_Z = -3;
+const ISLAND_R = 4, RIM_Z = -0.3;
 const S = 48, K = 10;
 const D2R = Math.PI / 180;
-const BANDS = [[-0.5, 10], [-1.2, -0.5], [-10, -1.2]]; // lapisan tanah atas, tengah, dalam
 
 function islandNoise(x, y) {
   const r = Math.hypot(x, y);
@@ -21,16 +21,14 @@ function islandNoise(x, y) {
 }
 /** Tinggi permukaan atas (Blender z) di titik Blender (x, y). */
 const topZ = (x, y) => RIM_Z * (Math.min(Math.hypot(x, y), ISLAND_R) / ISLAND_R) ** 2 + islandNoise(x, y);
-const underZ = r => APEX_Z + (RIM_Z - APEX_Z) * (Math.min(r, ISLAND_R) / ISLAND_R) ** 0.7;
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** Membangun satu belahan sebagai benda tertutup: atas (rumput), bawah (batu), dua sisi (lapisan tanah). */
-function buildHalf(deg0, deg1, soilColors) {
+/** Permukaan atas satu belahan (rumput-tanah); batu & dinding dari islandBody. */
+function buildHalf(deg0, deg1) {
   const sectors = Math.round((deg1 - deg0) / (360 / S));
   const pos = [], col = [];
   const groups = []; // [start, count, materialIndex]
   let start = 0;
-  const center = new Vector3();
   const push = (a, b, c, outward, color) => {
     // tukar urutan bila normal tidak searah `outward`
     const ab = new Vector3().subVectors(b, a), ac = new Vector3().subVectors(c, a);
@@ -43,15 +41,6 @@ function buildHalf(deg0, deg1, soilColors) {
   const angle = j => (deg0 + j * (deg1 - deg0) / sectors) * D2R;
   const radius = k => (ISLAND_R * k) / K;
   const top = (k, j) => { const r = radius(k), a = angle(j); const x = r * Math.cos(a), y = r * Math.sin(a); return P(x, y, topZ(x, y)); };
-  const under = (k, j) => {
-    const r = radius(k), a = angle(j);
-    const x = r * Math.cos(a), y = r * Math.sin(a);
-    if (k === 0) return P(0, 0, APEX_Z);
-    if (k === K) return P(x, y, topZ(x, y));
-    const edge = j === 0 || j === sectors;
-    const jit = edge ? 0 : (hash(k * 31 + j * 7 + deg0) - 0.5) * 0.3;
-    return P(x, y, underZ(r) + jit);
-  };
   const shade = new Color();
   const UP = new Vector3(0, 1, 0);
 
@@ -69,52 +58,6 @@ function buildHalf(deg0, deg1, soilColors) {
     }
   }
   close(0);
-
-  // --- bawah: kerucut batu terbalik (atas = batu terang, ujung = batu gelap)
-  const white = new Color(1, 1, 1);
-  for (const lower of [false, true]) {
-    for (let j = 0; j < sectors; j++) {
-      for (let k = 0; k < K; k++) {
-        if ((k >= K / 2) === lower) continue;
-        const a0 = under(k, j), a1 = under(k, j + 1), b0 = under(k + 1, j), b1 = under(k + 1, j + 1);
-        center.copy(b0).add(b1).multiplyScalar(0.5);
-        const out = new Vector3(center.x, 0, center.z).normalize().add(new Vector3(0, -1, 0));
-        if (k === 0) push(a0, b0, b1, out, white);
-        else { push(a0, b0, b1, out, white); push(a0, b1, a1, out, white); }
-      }
-    }
-    close(lower ? 2 : 1);
-  }
-
-  // --- sisi: lapisan tanah persis seperti bidang potong pulau
-  for (const j of [0, sectors]) {
-    const a = angle(j);
-    const ux = Math.cos(a), uy = Math.sin(a);
-    // keluar dari belahan: tegak lurus dinding, menjauhi sektor lain
-    const mid = angle(sectors / 2);
-    const out3 = P(ux - Math.cos(mid), uy - Math.sin(mid), 0).normalize();
-    const colAt = (r, lo, hi) => {
-      const x = r * ux, y = r * uy;
-      const t = Math.min(topZ(x, y), hi);
-      const b = Math.max(r > 0 ? underZ(r) : APEX_Z, lo);
-      return t > b + 1e-4 ? [P(x, y, t), P(x, y, b)] : null;
-    };
-    BANDS.forEach(([lo, hi], bi) => {
-      for (let k = 0; k < K; k++) {
-        const r0 = radius(k), r1 = radius(k + 1);
-        const c0 = colAt(r0, lo, hi), c1 = colAt(r1, lo, hi);
-        if (c0 && c1) { push(c0[0], c0[1], c1[1], out3, soilColors[bi]); push(c0[0], c1[1], c1[0], out3, soilColors[bi]); }
-        else if (c0 || c1) {
-          const c = c0 || c1;
-          const other = c0 ? r1 : r0;
-          const x = other * ux, y = other * uy;
-          const z = c0 ? Math.min(topZ(x, y), hi) : Math.max(underZ(other), lo);
-          push(c[0], c[1], P(x, y, z), out3, soilColors[bi]);
-        }
-      }
-    });
-  }
-  close(3);
 
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
@@ -140,14 +83,13 @@ function plugGrass(sideSign, count, seed) {
   return out;
 }
 
-export function createSoilPlug(terrain, { motion = {}, grass = null } = {}) {
+export function createSoilPlug(terrain, { motion = {}, grass = null, mossColor = null } = {}) {
   const byName = {};
   terrain.traverse(o => {
     if (!o.isMesh) return;
     for (const m of [o.material].flat()) if (m?.name) byName[m.name] = m;
   });
   const ground = terrain.getObjectByName('Terrain');
-  const soilColors = ['Soil1', 'Soil2', 'Soil3'].map(n => byName[n]?.color?.clone() ?? new Color('#5A4030'));
 
   const mk = (src, extra) => {
     const m = src ? src.clone() : new MeshStandardMaterial();
@@ -155,10 +97,8 @@ export function createSoilPlug(terrain, { motion = {}, grass = null } = {}) {
     return m;
   };
   const topMat = mk(byName.Ground, { vertexColors: true });
-  const rockUp = mk(byName.RockUpper, { vertexColors: false });
-  const rockLow = mk(byName.RockLower, { vertexColors: false });
-  const soilMat = mk(null, { vertexColors: true, roughness: 0.95, color: new Color(1, 1, 1) });
-  const mats = [topMat, rockUp, rockLow, soilMat];
+  const body = bodyMaterials();
+  const mats = [topMat, body.shell, body.cut, body.moss];
 
   const grassMats = [];
   const root = new Group();
@@ -167,9 +107,15 @@ export function createSoilPlug(terrain, { motion = {}, grass = null } = {}) {
   const halves = [[-135, -90, -1], [-90, -45, 1]].map(([d0, d1, side], hi) => {
     const half = new Group();
     half.name = `SoilPlug_${side < 0 ? 'L' : 'R'}`;
-    const mesh = new Mesh(buildHalf(d0, d1, soilColors), mats);
-    mesh.castShadow = mesh.receiveShadow = true;
-    half.add(mesh);
+    const top = new Mesh(buildHalf(d0, d1), topMat);
+    top.receiveShadow = true;
+    // batu berlapis & dinding potongan yang sama persis dengan badan pulau (phi three = -sudut Blender)
+    const p0 = -d1, p1 = -d0;
+    const shell = new Mesh(shellGeometry(deg => deg > p0 && deg < p1), body.shell);
+    shell.castShadow = shell.receiveShadow = true;
+    const walls = [new Mesh(cutFaceGeometry(p0, -1), body.cut), new Mesh(cutFaceGeometry(p1, 1), body.cut)];
+    const moss = mossInstances(deg => deg > p0 + 1 && deg < p1 - 1, 40, 31 + hi, body.moss);
+    half.add(top, shell, ...walls, moss);
     if (grass) {
       const pts = plugGrass(side, 150, 71 + hi);
       const im = new InstancedMesh(grass.geometry, grass.material, pts.length);
@@ -215,6 +161,7 @@ export function createSoilPlug(terrain, { motion = {}, grass = null } = {}) {
       // warna permukaan mengikuti tanah pulau (musim, salju)
       const groundMat = ground?.material;
       if (groundMat?.color) topMat.color.copy(groundMat.color);
+      if (mossColor) body.moss.color.copy(mossColor());
 
       const still = motion.reducedMotion;
       // bergeser memisah ke samping, lalu turun perlahan sambil memudar

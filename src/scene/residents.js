@@ -173,7 +173,7 @@ function frog() {
   return g;
 }
 
-function woodpecker() {
+export function woodpecker() {
   // berpegangan tegak di kulit tunggul: perut menghadap kulit kayu (+z lokal), punggung ke luar
   const g = new Group();
   const body = new Group();

@@ -139,13 +139,29 @@ test('a tapped resident hops and lands back in place, also with reduced motion',
     const a = fakeHabitat();
     const h = createHabitatController({ ...a, motion: { reducedMotion } });
     const s = stateAt('rumah', 0.6);
-    const frog = h.residents.find(r => r.id === 'frog').object;
+    const sq = h.residents.find(r => r.id === 'squirrel').object;
     h.apply(s); h.update(20);
-    const rest = frog.position.y;
-    expect(h.poke('frog')).toBe(true);
+    const rest = sq.position.clone();
+    expect(h.poke('squirrel')).toBe(true);
     h.apply(s); h.update(20.3);
-    expect(frog.position.y).toBeGreaterThan(rest + 0.05);
+    expect(sq.position.y).toBeGreaterThan(rest.y + 0.05);
     h.apply(s); h.update(22);
-    expect(frog.position.y).toBeCloseTo(rest, 9);
+    if (reducedMotion) expect(sq.position.distanceTo(rest)).toBeLessThan(1e-9);
+    else expect(sq.position.y).toBeCloseTo(rest.y, 2);
   }
+});
+
+test('a tapped frog leaps down to the ground and back onto the log', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  const s = stateAt('rumah', 0.6);
+  const frog = h.residents.find(r => r.id === 'frog').object;
+  h.apply(s); h.update(20);
+  const rest = frog.position.clone();
+  h.poke('frog');
+  let lowest = 9;
+  for (let t = 20.05; t < 23.5; t += 0.05) { h.apply(s); h.update(t); lowest = Math.min(lowest, frog.position.y); }
+  expect(lowest).toBeLessThan(rest.y - 0.35);
+  h.apply(s); h.update(24);
+  expect(frog.position.distanceTo(rest)).toBeLessThan(0.05);
 });

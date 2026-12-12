@@ -26,6 +26,8 @@ import { createLightningBolt } from './scene/lightningBolt.js';
 import { createSeedCarrier } from './scene/seedCarrier.js';
 import { createGermination } from './scene/germination.js';
 import { createSoilPlug } from './scene/soilPlug.js';
+import { createIslandBody } from './scene/islandBody.js';
+import { createIslandFlora } from './scene/islandFlora.js';
 import { createTreeGuests } from './scene/treeGuests.js';
 import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
@@ -86,7 +88,8 @@ const scene3d = { tree: null, guests: null, habitat: null, particles: null, germ
 const anchors = {}; // nama → (Vector3) => Vector3 (posisi dunia)
 function runAction(action) {
   if (action === 'shake') { scene3d.tree?.shake(); scene3d.particles?.burst(); return; }
-  scene3d.guests?.poke(action);
+  if (scene3d.guests?.poke(action)) return;
+  scene3d.habitat?.poke(action);
 }
 const hotspots = createHotspots(ui, { onAction: runAction });
 const view = createViewControls(ui, { motion, onTap: (x, y) => pickAt(x, y) });
@@ -130,6 +133,7 @@ const hasWebGL = !new URLSearchParams(location.search).has('static') && (() => {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
 let stage = null;
+let debugShot = null; // ?debug: kamera manual untuk memeriksa sudut lain
 const ambient = createAmbient(motion);
 
 const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -176,6 +180,7 @@ function frame(now) {
   const scrolling = Math.abs(targetProgress - progress) > 2e-4;
   const yaw = view.update(dt, state, scrolling);
   const shot = sampleCamera(progress);
+  if (debugShot) Object.assign(shot, debugShot);
   if (yaw) shot.position = orbitPosition(shot.position, shot.target, yaw);
   stage.setCamera(shot, [
     idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
@@ -212,7 +217,7 @@ function projectPoint(v, camera) {
 // sentuhan langsung pada benda di adegan
 const raycaster = new Raycaster();
 const ndc = new Vector2();
-const HOTSPOT_FOR = { robin: 'robin', squirrel: 'squirrel', owl: 'owl' };
+const HOTSPOT_FOR = { robin: 'robin', squirrel: 'squirrel', owl: 'owl', woodpecker: 'woodpecker' };
 function pickAt(x, y) {
   if (!stage || !island) return;
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
@@ -285,6 +290,7 @@ async function setup3d(assets, signal) {
   anchors.trunkMid = islandPoint(0.05, 1.9, 0.55);
   anchors.canopy = islandPoint(0.2, 4.6, 0.9);
   anchors.log = islandPoint(-2.6, 1.15, 0.35);
+  anchors.mouseHole = islandPoint(-2.05, 0.42, 0.32); // lubang pelatuk di batang tumbang
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });
   });
@@ -292,17 +298,24 @@ async function setup3d(assets, signal) {
   environment = createEnvironment(stage.scene, assets, motion);
   controllers.push(environment);
   // irisan tanah: tertutup saat burung datang, terbelah untuk biji, menutup lagi saat tunas menjadi pohon
-  const soilPlug = createSoilPlug(assets.terrain, { motion, grass: environment.groups.grass });
+  // badan pulau: batu sedimen berlapis, lumut di tepi, akar & sulur menggantung
+  const islandBody = createIslandBody(assets.terrain);
+  controllers.push(islandBody);
+  // pakis, batu berlumut, dua pohon tetangga — semuanya mengikuti musim
+  controllers.push(createIslandFlora(island));
+  const soilPlug = createSoilPlug(assets.terrain, {
+    motion, grass: environment.groups.grass, mossColor: () => islandBody.materials.moss.color,
+  });
   island.add(soilPlug.root);
   controllers.push(soilPlug);
 
   const particles = createParticles(stage.scene, { max: motion.maxParticles, camera: stage.camera });
   scene3d.particles = particles;
-  const guests = createTreeGuests(island, { motion });
+  const guests = createTreeGuests(island, { motion, trunk: assets.tree.getObjectByName('Trunk') });
   controllers.push(guests);
   animated.push({ update: (_dt, t) => guests.update(t) });
   scene3d.guests = guests;
-  for (const k of ['robin', 'squirrel', 'squirrelGround', 'owl']) anchors[k] = v => island.localToWorld(v.copy(guests.anchors[k]));
+  for (const k of ['robin', 'squirrel', 'squirrelGround', 'owl', 'woodpecker']) anchors[k] = v => island.localToWorld(v.copy(guests.anchors[k]));
   controllers.push(particles);
   animated.push(particles);
 
@@ -333,7 +346,7 @@ async function setup3d(assets, signal) {
       targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
-    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d };
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; } };
   }
 
   scroll.refresh();

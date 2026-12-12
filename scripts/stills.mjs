@@ -16,7 +16,7 @@ try {
   const { scatterLayout } = await server.ssrLoadModule('/src/scene/environment.js');
   const keys = (await server.ssrLoadModule('/src/core/data/cameraKeys.json')).default;
   const pose = await server.ssrLoadModule('/src/core/treePose.js');
-  const N = 64; // lebih dari jumlah gugus/bunga di tree.glb; Blender memakai indeks yang ada
+  const N = 160; // lebih dari jumlah gugus/bunga di tree.glb; Blender memakai indeks yang ada
   const treePose = s => ({
     branch: { 1: pose.branchScale(1, s.growth, s.decay), 2: pose.branchScale(2, s.growth, s.decay), 3: pose.branchScale(3, s.growth, s.decay) },
     leafScale: Array.from({ length: N }, (_, i) => pose.leafScaleFor(i, s)),

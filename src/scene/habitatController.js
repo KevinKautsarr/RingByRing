@@ -2,6 +2,7 @@ import { Group, Raycaster, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
 import { createResidents, LOG_SEEDLING_POS } from './residents.js';
 import { pokeOffset } from '../core/poke.js';
+import { actionPose, ACTION_DUR } from '../core/residentActions.js';
 
 // Garis atas batang tumbang (dari build_assets.py: pangkal (-0.45, 0.3, 0), arah (-1, -0.06, 0)).
 const LOG_BASE = new Vector3(-0.45, 0.3, 0);
@@ -95,28 +96,56 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
 
   const residents = createResidents(root, { log, beetle, motion, groundAt });
 
-  // Sentuhan pengguna: lompatan kecil di atas pose hewan saat ini. Yang ditambahkan dicatat agar bisa
-  // dilepas lagi sebelum pose berikutnya dihitung (juga saat reduced motion, ketika pose tidak diperbarui).
+  // Sentuhan pengguna. Tikus, katak & pelatuk menjalankan aksi (berlari, melompat ke tanah, terbang
+  // berputar) yang berangkat dari pose mereka saat itu; yang lain melompat kecil. Pose asli disimpan dan
+  // dipulihkan sebelum pose berikutnya dihitung (juga saat reduced motion, ketika pose tidak diperbarui).
   const pokes = {};
-  const added = new Map();
+  const saved = new Map();
   let clock = 0;
+  const env = { groundAt };
+  const save = obj => {
+    if (saved.has(obj)) return;
+    saved.set(obj, {
+      pos: obj.position.clone(), rot: obj.rotation.clone(), scale: obj.scale.clone(), visible: obj.visible,
+      wings: obj.userData.wings?.map(w => w.rotation.z), body: obj.userData.body?.rotation.x,
+    });
+  };
   const release = () => {
-    for (const [obj, a] of added) {
-      obj.position.y -= a.y;
-      obj.rotation.y -= a.spin;
-      obj.scale.x /= a.sx; obj.scale.y /= a.sy; obj.scale.z /= a.sx;
+    for (const [obj, a] of saved) {
+      obj.position.copy(a.pos); obj.rotation.copy(a.rot); obj.scale.copy(a.scale); obj.visible = a.visible;
+      a.wings?.forEach((z, k) => { obj.userData.wings[k].rotation.z = z; });
+      if (a.body !== undefined) obj.userData.body.rotation.x = a.body;
     }
-    added.clear();
+    saved.clear();
   };
   const overlay = t => {
     for (const r of residents.list) {
-      const o = pokeOffset(r.id, t - (pokes[r.id] ?? -99));
-      if (!o.y && !o.spin && o.squash === 1) continue;
-      const sx = 1 / Math.sqrt(Math.max(0.5, o.squash));
-      r.object.position.y += o.y;
-      r.object.rotation.y += o.spin;
-      r.object.scale.x *= sx; r.object.scale.y *= o.squash; r.object.scale.z *= sx;
-      added.set(r.object, { y: o.y, spin: o.spin, sx, sy: o.squash });
+      const age = t - (pokes[r.id] ?? -99);
+      const o = r.object;
+      const act = !motion.reducedMotion && ACTION_DUR[r.id] && o.visible
+        ? actionPose(r.id, age, { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y }, env)
+        : null;
+      if (act) {
+        save(o);
+        const shadow = residents.shadows?.[r.id];
+        if (shadow) { save(shadow); shadow.visible = false; }
+        o.position.set(act.x, act.y, act.z);
+        o.rotation.order = 'YXZ';
+        o.rotation.set(act.pitch, act.yaw, 0);
+        o.scale.y *= act.squash;
+        const u = o.userData;
+        if (act.flap > 0 && u.wings) {
+          u.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * (0.2 + Math.abs(Math.sin(t * 26)) * 1.1) * act.flap; });
+        }
+        continue;
+      }
+      const h = pokeOffset(r.id, age);
+      if (!h.y && !h.spin && h.squash === 1) continue;
+      save(o);
+      const sx = 1 / Math.sqrt(Math.max(0.5, h.squash));
+      o.position.y += h.y;
+      o.rotation.y += h.spin;
+      o.scale.x *= sx; o.scale.y *= h.squash; o.scale.z *= sx;
     }
   };
 
