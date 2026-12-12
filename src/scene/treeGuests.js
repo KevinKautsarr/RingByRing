@@ -1,4 +1,5 @@
 import {
+  RingGeometry,
   BoxGeometry, CircleGeometry, Color, ConeGeometry, Euler, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Raycaster,
   TorusGeometry, Vector3,
 } from 'three';
@@ -48,6 +49,8 @@ export const carveProgress = l => smooth((l - 0.08) / 0.55);
 /** Pelatuk terbang pergi setelah lubang selesai. */
 const leaveOf = l => smooth((l - 0.66) / 0.12);
 const OWL_ROOST_SCALE = 1.4;
+// batang tumbang di bab terakhir (lihat residents.js): sumbu & jari-jari pada posisi x
+const LOG = { y: x => 0.3 + 0.06 * (x + 0.45), r: x => 0.3 - 0.024 * Math.min(1, Math.max(0, (-0.45 - x) / 4.8)) };
 // tepi lubang langsung cokelat gelap sewarna kulit kayu sejak mulai dipahat (tidak pucat seperti kayu baru)
 const RIM = new Color('#4E3524');
 
@@ -146,13 +149,19 @@ function owl() {
   return g;
 }
 
+/**
+ * Lubang datar: mulut gelap rata dengan kulit kayu dan bibir tipis setengah terbenam. Batang pohon low-poly
+ * bersisi datar, jadi lubang diletakkan di tengah satu sisi (lihat fitToTrunk) dan dipersempit agar muat
+ * di antara dua tekukan batang.
+ */
 function hollow() {
-  // bibir lubang punya material sendiri: kayu segar pucat saat baru dipahat, menggelap sesudahnya
   const g = new Group();
   const rimMat = C.hollowRim.clone();
-  g.add(part(new CircleGeometry(0.15, 12), C.hollow, [0, 0, 0.005], [0.85, 1.15, 1]));
-  g.add(part(new TorusGeometry(0.15, 0.035, 5, 14), rimMat, [0, 0, 0], [0.85, 1.15, 0.7]));
-  g.userData = { rimMat };
+  const mouth = new Mesh(new RingGeometry(0, 0.15, 18, 2).scale(0.85, 1.15, 1).translate(0, 0, 0.012), C.hollow);
+  const rim = new Mesh(new TorusGeometry(0.15, 0.03, 5, 20).scale(0.85, 1.15, 0.5).translate(0, 0, 0.006), rimMat);
+  g.add(mouth, rim);
+  const setWidth = k => { mouth.scale.x = rim.scale.x = k; };
+  g.userData = { rimMat, setWidth };
   return g;
 }
 
@@ -228,7 +237,7 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   const W = SPOTS.woodpecker;
   // Tempat lubang & pelatuk di kulit batang (ruang pulau, pohon tegak). Nilai awal dari ukuran pohon;
   // bila mesh batang tersedia, ditempelkan tepat ke permukaannya lewat raycast (lihat fitToTrunk).
-  const hole = { point: SPOTS.hollow.clone(), normal: new Vector3(0, 0, 1) };
+  const hole = { point: SPOTS.hollow.clone(), normal: new Vector3(0, 0, 1), tilt: new Vector3(0, 0, 1), width: 1 };
   let wpYaw = W.angle + Math.PI;
   const wpBase = new Vector3(Math.sin(W.angle) * W.r, W.y, Math.cos(W.angle) * W.r);
   const holeMouth = new Vector3();
@@ -238,7 +247,16 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
     holeMouth.copy(hole.point).addScaledVector(hole.normal, 0.03);
     // di dalam lubang hanya kepala yang tampak: pusat kepala tepat di mulut lubang, tubuh di dalam batang
     owlBase.copy(hole.point).addScaledVector(hole.normal, 0.01).add(new Vector3(0, -0.24 * OWL_ROOST_SCALE - 0.02, 0));
-    holeQ.setFromUnitVectors(new Vector3(0, 0, 1), hole.normal);
+    // ikuti kemiringan sisi batang (batang meruncing), supaya mulut lubang rata menempel tanpa tertembus kulit kayu
+    holeQ.setFromUnitVectors(new Vector3(0, 0, 1), hole.tilt);
+    // pelatuk berpegangan tegak di kulit batang tepat di bawah lubang (sisi batang terlalu sempit untuk
+    // bertengger di sampingnya), kepala setinggi bibir bawah, paruh menghunjam bibir lubang yang dipahatnya
+    const n = hole.normal;
+    const lipY = hole.point.y - 0.15 * 1.15 * 1.5 * 0.85;
+    const reach = (0.065 + 0.035 + 0.01) * 1.7; // paruh + jarak kepala ke depan
+    wpBase.copy(hole.point).addScaledVector(n, reach - 0.04);
+    wpBase.y = lipY - 0.18 * 1.7;
+    wpYaw = Math.atan2(-n.x, -n.z);
   };
   syncHole();
   let fitted = false;
@@ -254,15 +272,35 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
       if (!hit) return null;
       const n = hit.face.normal.clone().transformDirection(trunk.matrixWorld);
       const inv = island.matrixWorld.clone().invert();
-      n.transformDirection(inv).setY(0).normalize();
-      return { point: hit.point.applyMatrix4(inv), normal: n };
+      n.transformDirection(inv);
+      const tilt = n.clone();
+      n.setY(0).normalize();
+      const pos = trunk.geometry.attributes.position;
+      const verts = [hit.face.a, hit.face.b, hit.face.c]
+        .map(k => new Vector3().fromBufferAttribute(pos, k).applyMatrix4(trunk.matrixWorld).applyMatrix4(inv));
+      return { point: hit.point.applyMatrix4(inv), normal: n, tilt, verts };
     };
-    const h = cast(0, SPOTS.hollow.y);
-    if (h) { hole.point.copy(h.point); hole.normal.copy(h.normal); syncHole(); }
-    const w = cast(W.angle, W.y);
-    if (w) {
-      wpBase.copy(w.point).addScaledVector(w.normal, 0.05);
-      wpYaw = Math.atan2(w.normal.x, w.normal.z) + Math.PI;
+    // muka depan batang (menghadap kamera musim gugur, dan setelah rebah menjadi muka depan batang tumbang),
+    // lalu dipusatkan di sisi datar yang terkena
+    const AIM = 0.2;
+    const h = cast(AIM, SPOTS.hollow.y);
+    if (h) {
+      // geser ke tengah sisi datar yang terkena (bukan di tekukan): titik pada bidang sisi itu yang terdekat
+      // ke sumbu batang; sumbu = tengah antara muka depan & belakang
+      const back = cast(AIM + Math.PI, SPOTS.hollow.y);
+      const axis = back ? h.point.clone().add(back.point).multiplyScalar(0.5) : new Vector3(0, h.point.y, 0);
+      axis.y = h.point.y;
+      const n = h.normal;
+      const centre = axis.clone().addScaledVector(n, n.dot(h.point.clone().sub(axis)));
+      const t = new Vector3(n.z, 0, -n.x);
+      const along = h.verts.map(v => v.clone().sub(centre).dot(t));
+      const faceW = Math.max(...along) - Math.min(...along);
+      hole.point.copy(centre);
+      hole.normal.copy(n);
+      hole.tilt.copy(h.tilt);
+      hole.width = Math.min(1, (0.8 * faceW) / (2 * 0.15 * 0.85 * 1.5));
+      hol.userData.setWidth(hole.width);
+      syncHole();
     }
   }
 
@@ -622,11 +660,18 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
       leave = id === 'gugur' ? leaveOf(l) : 0;
       wp.visible = show.woodpecker > 0;
       const onTree = state.treeVisible && state.growth >= 1;
-      hol.visible = onTree && carve > 0.01;
+      // di bab terakhir pohon diganti batang tumbang: lubang yang sama menjadi pintu rumah tikus
+      const onLog = id === 'rumah';
+      hol.visible = (onTree || onLog) && carve > 0.01;
       // pohon rebah memutar sumbu z di pangkalnya: lubang ikut berputar
       const a = state.fallAngle ?? 0;
       const { x, y, z } = hole.point;
       hol.position.set(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z);
+      if (onLog) {
+        // tempelkan ke permukaan batang tumbang (sedikit lebih ramping daripada batang pohon)
+        const axis = new Vector3(hol.position.x, LOG.y(hol.position.x), 0);
+        hol.position.sub(axis).setLength(LOG.r(hol.position.x)).add(axis);
+      }
       hol.quaternion.setFromEuler(new Euler(0, 0, a)).multiply(holeQ);
       hol.scale.setScalar(1.5 * (0.2 + 0.8 * carve));
       hol.userData.rimMat.color.copy(RIM);

@@ -292,7 +292,7 @@ async function setup3d(assets, signal) {
   anchors.trunkMid = islandPoint(0.05, 1.9, 0.55);
   anchors.canopy = islandPoint(0.2, 4.6, 0.9);
   anchors.log = islandPoint(-2.6, 1.15, 0.35);
-  anchors.mouseHole = islandPoint(-2.05, 0.42, 0.32); // lubang pelatuk di batang tumbang
+  anchors.mouseHole = islandPoint(-2.045, 0.5, 0.32); // lubang pelatuk di batang tumbang
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });
   });

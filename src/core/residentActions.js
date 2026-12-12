@@ -13,7 +13,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const angLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 // lubang tikus di batang & mulut lubang di tanah (residents.js HOLE / HOLE_OUT)
-const HOLE = { x: -2.05, y: 0.1, z: 0.27 };
+const HOLE = { x: -2.045, y: 0.14, z: 0.27 };
 const HOLE_OUT = { x: -2.01, z: 0.5 };
 
 /** Titik di sepanjang polyline berdasar panjang lintasan, u ∈ [0, 1]. */

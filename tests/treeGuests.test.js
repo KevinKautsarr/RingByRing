@@ -93,3 +93,59 @@ test('the hollow is already dark bark-brown while the woodpecker is still carvin
   expect(autumn.getHexString()).toBe(g.hollow.userData.rimMat.color.getHexString());
   expect(autumn.r + autumn.g + autumn.b).toBeLessThan(1);
 });
+
+test('on a faceted trunk the hollow sits flat in the middle of one face, never across a crease', () => {
+  const island = new THREE.Group();
+  // 8-sided trunk whose edge points straight at +z, exactly where the hollow is first aimed
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 5, 8).translate(0, 2.5, 0), new THREE.MeshBasicMaterial());
+  island.add(trunk);
+  island.updateMatrixWorld(true);
+  const g = createTreeGuests(island, { trunk });
+  g.apply(stateAt('gugur', 0.8));
+  const h = g.hollow;
+  const ang = Math.atan2(h.position.x, h.position.z);
+  // face centres sit halfway between the 45° edges: π/8 + k·π/4
+  const step = Math.PI / 4;
+  const rel = ang - Math.PI / 8;
+  expect(Math.abs(rel - Math.round(rel / step) * step)).toBeLessThan(0.03);
+  const r = Math.hypot(h.position.x, h.position.z);
+  const faceWidth = 2 * r * Math.tan(Math.PI / 8);
+  const holeWidth = 2 * 0.15 * 0.85 * h.scale.x * h.children[0].scale.x;
+  expect(holeWidth).toBeLessThan(faceWidth * 0.9);
+});
+
+test('the woodpecker clings below the hollow and its beak lands on the lip of the hole it is carving', () => {
+  const island = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 5, 8).translate(0, 2.5, 0), new THREE.MeshBasicMaterial());
+  island.add(trunk);
+  island.updateMatrixWorld(true);
+  const g = createTreeGuests(island, { trunk });
+  g.apply(stateAt('gugur', 0.3));
+  g.update(0.5);
+  const wp = g.objects.woodpecker;
+  wp.updateMatrixWorld(true);
+  const head = wp.userData.head.getWorldPosition(new THREE.Vector3());
+  const beakTip = head.clone().add(new THREE.Vector3(0, 0, 0.1 * 1.7).applyQuaternion(wp.quaternion));
+  const h = g.hollow;
+  const lipY = h.position.y - 0.15 * 1.15 * 1.5 * 0.85;
+  expect(Math.abs(beakTip.y - lipY)).toBeLessThan(0.08);
+  expect(Math.hypot(beakTip.x - h.position.x, beakTip.z - h.position.z)).toBeLessThan(0.12);
+});
+
+test('the woodpecker carves the front of the trunk, so after the fall its hollow is the mouse door on the front of the log', () => {
+  const island = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 5, 8).translate(0, 2.5, 0), new THREE.MeshBasicMaterial());
+  island.add(trunk);
+  island.updateMatrixWorld(true);
+  const g = createTreeGuests(island, { trunk });
+  g.apply(stateAt('gugur', 0.8));
+  expect(g.hollow.position.z).toBeGreaterThan(0.25); // faces the viewer
+  g.apply(stateAt('rumah', 0.5));
+  expect(g.hollow.visible).toBe(true);
+  const p = g.hollow.position;
+  expect(p.x).toBeCloseTo(-2.05, 1);
+  // sits on the log's surface (log axis y = 0.3 + 0.06·(x + 0.45), radius ≈ 0.29), on the camera side
+  const axisY = 0.3 + 0.06 * (p.x + 0.45);
+  expect(Math.hypot(p.y - axisY, p.z)).toBeCloseTo(0.29, 1);
+  expect(p.z).toBeGreaterThan(0.2);
+});

@@ -24,8 +24,8 @@ export function logSurfaceY(x, z) {
 /** Kemiringan permukaan batang di z (radian, untuk menyelaraskan tubuh hewan). */
 const logTilt = (x, z) => Math.asin(Math.max(-1, Math.min(1, z / logR(x))));
 
-// lubang batang (pusat (-2.047, 0.204, 0.291)): lantai lubang ≈ 0.1
-const HOLE = new Vector3(-2.05, 0.1, 0.27);
+// lubang pelatuk di muka depan batang (pusat ≈ (-2.044, 0.205, 0.30))
+const HOLE = new Vector3(-2.045, 0.14, 0.27); // di dalam lubang pelatuk pada muka depan batang tumbang
 const HOLE_OUT = { x: -2.01, z: 0.48 };
 const STUMP_R = 0.35;
 
@@ -544,7 +544,9 @@ export function createResidents(root, { log, beetle, motion = {}, groundAt = () 
         // turun dari lubang ke tanah dengan lompatan kecil
         const k = smooth(p);
         const x = lerp(HOLE.x, HOLE_OUT.x, k), z = lerp(HOLE.z, HOLE_OUT.z, k);
-        let y = lerp(HOLE.y, groundAt(HOLE_OUT.x, HOLE_OUT.z), k) + Math.sin(k * Math.PI) * 0.03;
+        // sudah mendarat di tanah sebelum keluar dari bawah batang
+        const drop = smooth(Math.min(1, k / 0.7));
+        let y = lerp(HOLE.y, groundAt(HOLE_OUT.x, HOLE_OUT.z), drop) + Math.sin(drop * Math.PI) * 0.03;
         if (z > 0.42) y = Math.max(y, groundAt(x, z));
         body.rotation.x = Math.sin(k * Math.PI) * 0.35;
         poseMouse(x, y, z, 0);

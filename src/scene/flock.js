@@ -1,4 +1,4 @@
-import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 
 // Kawanan burung di bab terakhir (Full Circle): datang dari kejauhan, lalu berputar pelan tinggi di atas pulau
 // dalam formasi V yang longgar. Tiap burung bergoyang sendiri di dalam formasi, menghadap arah terbangnya,
@@ -6,7 +6,7 @@ import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Mesh, Mesh
 
 const UP = new Vector3(0, 1, 0);
 const sm = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
-const FAR = new Vector3(1, 0.35, -1).normalize().multiplyScalar(28);
+const FAR = new Vector3(-1, 0.3, -0.6).normalize().multiplyScalar(30);
 
 /** 1 = mengepak penuh, 0 = meluncur dengan sayap terbentang. Burung berbeda punya ritme berbeda. */
 export function flapAmount(i, t) {
@@ -17,13 +17,13 @@ export function flapAmount(i, t) {
 }
 
 /**
- * Pusat kawanan: lingkaran lonjong lambat di langit di belakang batang tumbang — tepat di bidang pandang
- * kamera bab terakhir saat menjauh — yang mengembang-mengempis dan naik-turun halus.
+ * Pusat kawanan: lingkaran lonjong lambat di langit sangat jauh di belakang pulau —
+ * tetap di bidang pandang kamera bab terakhir saat menjauh — yang mengembang-mengempis dan naik-turun halus.
  */
 function centre(t, out) {
-  const a = t * 0.16;
-  const r = 1 + 0.15 * Math.sin(t * 0.13);
-  return out.set(-5 + Math.cos(a) * 4.5 * r, 2.8 + 0.35 * Math.sin(t * 0.21), -6.5 + Math.sin(a) * 2 * r);
+  const a = t * 0.045;
+  const r = 1 + 0.12 * Math.sin(t * 0.11);
+  return out.set(-12 + Math.cos(a) * 13 * r, 4.6 + 0.5 * Math.sin(t * 0.17), -32 + Math.sin(a) * 4 * r);
 }
 
 function birdMesh(mat) {
@@ -55,9 +55,10 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
   const group = new Group();
   group.name = 'Flock';
   group.visible = false;
-  const mat = new MeshStandardMaterial({ color: '#30343A', roughness: 0.9, flatShading: true, side: 2 });
+  // sangat jauh: hanya siluet samar yang larut ke warna langit, seperti bayang-bayang
+  const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity: 0.45, side: 2, fog: false });
   const birds = Array.from({ length: count }, () => birdMesh(mat));
-  birds.forEach(b => { b.scale.setScalar(0.85); group.add(b); });
+  birds.forEach(b => { b.scale.setScalar(1.1); group.add(b); });
   parent.add(group);
 
   let arrive = 1;
@@ -69,7 +70,7 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
     side.crossVectors(UP, tan).normalize();
     // formasi V longgar: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
     const row = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);
-    out.copy(c0).addScaledVector(tan, -row * 0.95).addScaledVector(side, s * row * 0.85);
+    out.copy(c0).addScaledVector(tan, -row * 1.3).addScaledVector(side, s * row * 1.15);
     // goyangan pribadi tiap burung
     out.x += 0.22 * Math.sin(t * 0.7 + i * 2.1) + 0.1 * Math.sin(t * 1.9 + i);
     out.y += 0.18 * Math.sin(t * 0.9 + i * 1.3) + row * 0.05;

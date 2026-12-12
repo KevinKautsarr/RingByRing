@@ -21,7 +21,7 @@ test('birds glide smoothly in the sky above the island, without bumping into eac
   const a = f.birds.map(b => b.position.clone());
   f.update(10.016);
   f.birds.forEach((b, i) => expect(b.position.distanceTo(a[i])).toBeLessThan(0.15));
-  f.update(13);
+  f.update(16);
   f.birds.forEach((b, i) => {
     expect(b.position.distanceTo(a[i])).toBeGreaterThan(1);
     expect(b.position.y).toBeGreaterThan(2.2); // in the sky above the island and the log

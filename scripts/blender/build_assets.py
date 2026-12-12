@@ -469,7 +469,6 @@ def build_log(out):
     C.reset()
     rng = random.Random(17)
     bark = C.material('Bark', PALETTES['ui']['bark'])
-    hole_m = C.material('LogHole', '#2A1D15')
     stump_top = C.material('StumpTop', '#C9A57A')
     moss_m = C.material('Moss', '#6F8F3A')
     cap_m = C.material('MushroomCap', '#D96C4A')
@@ -481,9 +480,8 @@ def build_log(out):
     d = Vector((-1, 0, -0.06)).normalized()
     bm = bmesh.new()
     C.add_cone(bm, R, R * 0.92, LEN, 10, Matrix.Translation(base) @ C.look_rotation(d))
-    hole_center = base + d * 1.6 + Vector((0, -R * 0.97, 0))
-    C.add_cone(bm, 0.12, 0.1, 0.05, 10, Matrix.Translation(hole_center) @ C.look_rotation((0, -1, 0)), mat_index=1)
-    log, _ = C.make_object('Log', bm, [bark, hole_m])
+    # pintu rumah tikus = lubang buatan pelatuk yang ikut rebah bersama pohon (treeGuests.js), bukan lubang terpisah
+    log, _ = C.make_object('Log', bm, [bark])
     objs.append(log)
 
     bm = bmesh.new()
