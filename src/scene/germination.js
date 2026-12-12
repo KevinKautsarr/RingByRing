@@ -311,6 +311,9 @@ export function createGermination({ seed, sprout, tree = null, motion = {} }) {
   return {
     get tip() { return tip; },
     get groundPoint() { return groundPoint; },
+    /** Posisi dunia ujung akar & kepala kecambah (jangkar hotspot). */
+    rootTipWorld: v => plant.localToWorld(v.copy(rootPoints[rootPoints.length - 1] ?? EMBRYO)),
+    headWorld: v => head.getWorldPosition(v),
     get rootPoints() { return rootPoints; },
     get shootPoints() { return shootPoints; },
     apply(state) {

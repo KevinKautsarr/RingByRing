@@ -1,6 +1,7 @@
 import { Group, Raycaster, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
 import { createResidents, LOG_SEEDLING_POS } from './residents.js';
+import { pokeOffset } from '../core/poke.js';
 
 // Garis atas batang tumbang (dari build_assets.py: pangkal (-0.45, 0.3, 0), arah (-1, -0.06, 0)).
 const LOG_BASE = new Vector3(-0.45, 0.3, 0);
@@ -94,12 +95,44 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
 
   const residents = createResidents(root, { log, beetle, motion, groundAt });
 
+  // Sentuhan pengguna: lompatan kecil di atas pose hewan saat ini. Yang ditambahkan dicatat agar bisa
+  // dilepas lagi sebelum pose berikutnya dihitung (juga saat reduced motion, ketika pose tidak diperbarui).
+  const pokes = {};
+  const added = new Map();
+  let clock = 0;
+  const release = () => {
+    for (const [obj, a] of added) {
+      obj.position.y -= a.y;
+      obj.rotation.y -= a.spin;
+      obj.scale.x /= a.sx; obj.scale.y /= a.sy; obj.scale.z /= a.sx;
+    }
+    added.clear();
+  };
+  const overlay = t => {
+    for (const r of residents.list) {
+      const o = pokeOffset(r.id, t - (pokes[r.id] ?? -99));
+      if (!o.y && !o.spin && o.squash === 1) continue;
+      const sx = 1 / Math.sqrt(Math.max(0.5, o.squash));
+      r.object.position.y += o.y;
+      r.object.rotation.y += o.spin;
+      r.object.scale.x *= sx; r.object.scale.y *= o.squash; r.object.scale.z *= sx;
+      added.set(r.object, { y: o.y, spin: o.spin, sx, sy: o.squash });
+    }
+  };
+
   return {
     root,
     newSeed,
     residents: residents.list,
     critterParts: residents.parts,
+    /** Hewan penghuni disentuh: melompat sebentar. */
+    poke(id) {
+      if (!residents.list.some(r => r.id === id)) return false;
+      pokes[id] = clock;
+      return true;
+    },
     apply(state) {
+      release();
       log.visible = state.habitatVisible;
       setFade(state.habitatVisible ? state.logBlend : 1);
       staggered(moss, state.habitatGrowth);
@@ -114,8 +147,10 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
     },
     /** Gerak berbasis waktu (tidak memengaruhi apply). */
     update(t) {
+      clock = t;
+      release();
       // reduced motion: kumbang, siput, dan penghuni lain diam di pose dasar dari apply
-      if (motion.reducedMotion) return;
+      if (motion.reducedMotion) { overlay(t); return; }
       residents.update(t);
       if (beetle) {
         // berjalan, berhenti sejenak, lalu lanjut; berbelok halus di ujung lintasan
@@ -130,6 +165,7 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
         snail.position.set(x, groundAt(x, z), z);
         snail.rotation.y = smoothYaw(Math.cos(t * 0.08));
       }
+      overlay(t);
     },
   };
 }

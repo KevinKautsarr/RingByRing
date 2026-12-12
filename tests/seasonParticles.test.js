@@ -50,3 +50,20 @@ test('snowflakes are soft dots that face the camera', () => {
   const q = new THREE.Quaternion(); m.decompose(new THREE.Vector3(), q, new THREE.Vector3());
   expect(Math.abs(q.dot(new THREE.Quaternion()))).toBeCloseTo(1, 5); // kamera tanpa rotasi
 });
+
+test('shaking the tree in autumn sends an extra handful of leaves down at once', () => {
+  const camera = new THREE.PerspectiveCamera();
+  const p = createParticles(new THREE.Scene(), { max: 300, camera });
+  const s = stateAt('gugur', 0.3);
+  p.apply(s);
+  p.update(0.016, 5);
+  const before = p.mesh.count;
+  p.burst();
+  p.apply(s);
+  p.update(0.016, 6);
+  expect(p.mesh.count).toBeGreaterThan(before);
+  p.apply(s);
+  p.update(0.016, 30);
+  p.apply(s);
+  expect(p.mesh.count).toBe(before);
+});

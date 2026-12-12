@@ -61,15 +61,24 @@ export function createTreeController({ tree, seed, sprout, terrain }) {
   const swayQ = new Quaternion();
   const swayAxis = new Vector3(1, 0, 0);
   let wind = 0;
+  let shakeAt = -99;
+  let clock = 0;
 
   return {
     /** Gerak berbasis waktu (tidak memengaruhi apply). */
     update(t) {
+      clock = t;
+      // digoyang pengguna: ayunan kuat yang meluruh dalam ~2,5 detik
+      const age = t - shakeAt;
+      const shake = age > 0 && age < 2.5 ? Math.sin(age * 9) * 6 * (1 - age / 2.5) ** 2 : 0;
       level1.forEach(({ o, base }, i) => {
-        swayQ.setFromAxisAngle(swayAxis, Math.sin(t * 1.1 + i * 1.7) * wind * (Math.PI / 180));
+        swayQ.setFromAxisAngle(swayAxis, (Math.sin(t * 1.1 + i * 1.7) * wind + shake * (i % 2 ? 1 : -0.8)) * (Math.PI / 180));
         o.quaternion.copy(base).multiply(swayQ);
       });
     },
+
+    /** Pengguna mengguncang pohon (musim gugur). */
+    shake() { shakeAt = clock; },
 
     apply(state) {
       const { growth, chapter } = state;

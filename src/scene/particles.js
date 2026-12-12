@@ -188,22 +188,31 @@ export function createParticles(scene, { max, camera = null }) {
   }
 
   const camQ = new Quaternion();
+  let baseCount = 0;
+  let burstAt = null;
+  let lastT = 0;
+  const burstN = Math.round(max * 0.5);
 
   /**
    * Kelopak, daun, salju: tiap partikel menjalani siklus jatuh → tergeletak di tanah → muncul lagi
    * di tempat lain. Semua fungsi murni dari (i, t).
    */
-  function updateFalling(spec, t) {
+  function updateFalling(spec, t, from = 0, to = mesh.count, burstAt = null) {
     const crown = spec.from === 'crown';
-    for (let i = 0; i < mesh.count; i++) {
+    for (let i = from; i < to; i++) {
       const h = i * 1.31;
       const sp = spec.speed * (0.75 + 0.5 * hash01(h + 1));
       const top0 = crown ? 3.2 + hash01(h + 2) * 2.4 : HEIGHT;
       const fall = (top0 + 0.6) / sp;
       const period = fall + spec.rest * (0.6 + 0.8 * hash01(h + 3));
       const u = t + hash01(h + 4) * period * 3;
-      const k = Math.floor(u / period);
-      const age = u - k * period;
+      // hembusan: daun tambahan lepas bersamaan dari kanopi, sedikit berselang
+      const k = burstAt === null ? Math.floor(u / period) : 1000;
+      const age = burstAt === null ? u - k * period : t - burstAt - hash01(h + 13) * 1.2;
+      if (age < 0 || (burstAt !== null && age > period)) {
+        mesh.setMatrixAt(i, m4.makeScale(0, 0, 0));
+        continue;
+      }
       // titik asal berganti tiap siklus
       const a = hash01(h + k * 3.7 + 5) * Math.PI * 2;
       const r0 = crown ? Math.sqrt(hash01(h + k * 2.1 + 6)) * 2.6 : Math.sqrt(hash01(h + k * 2.9 + 7)) * (RADIUS + 1);
@@ -273,7 +282,9 @@ export function createParticles(scene, { max, camera = null }) {
     apply(state) {
       const next = state.particles.type;
       const spec = TYPES[next];
-      mesh.count = spec && max > 0 ? Math.round(state.particles.density * max) : 0;
+      baseCount = spec && max > 0 ? Math.round(state.particles.density * max) : 0;
+      // hembusan musim gugur: separuh anggaran tambahan dipakai untuk daun yang luruh bersamaan
+      mesh.count = next === 'leaf' && burstAt !== null ? Math.min(max, baseCount + burstN) : baseCount;
       wind = state.atmosphere?.wind ?? 0;
       if (next !== type) {
         material.map = next === 'rain' ? streak : spec?.dot ? dot : null;
@@ -300,6 +311,11 @@ export function createParticles(scene, { max, camera = null }) {
         material.opacity = spec.opacity;
       }
     },
+    /** Hembusan angin (disentuh pengguna di musim gugur): segenggam daun luruh bersamaan. */
+    burst() {
+      burstAt = lastT;
+    },
+    get bursting() { return burstAt !== null; },
     /** Posisi hanya fungsi dari waktu `t` dan indeks: tidak ada state yang menumpuk. */
     update(_dt, t) {
       const spec = TYPES[type];
@@ -313,8 +329,13 @@ export function createParticles(scene, { max, camera = null }) {
         return;
       }
       if (camera) { camera.getWorldPosition(cam); camera.getWorldQuaternion(camQ); }
+      lastT = t;
+      if (burstAt !== null && t - burstAt > 14) burstAt = null;
       if (type === 'firefly') updateFireflies(spec, t);
-      else updateFalling(spec, t);
+      else {
+        updateFalling(spec, t, 0, Math.min(baseCount, mesh.count));
+        if (mesh.count > baseCount) updateFalling(spec, t, baseCount, mesh.count, burstAt);
+      }
       mesh.instanceMatrix.needsUpdate = true;
     },
     dispose() {

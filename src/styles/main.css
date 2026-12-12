@@ -309,3 +309,116 @@ body[data-tone='paper'] .chapter__text {
   .resident, .resident__card { transition: none; }
   .resident__dot { animation: none; }
 }
+
+/* ---- titik "ketuk untuk tahu": lingkar tahun kecil yang berdenyut */
+html, body { touch-action: pan-y pinch-zoom; }
+body.is-orbiting, body.is-orbiting * { cursor: grabbing !important; user-select: none; }
+.spots { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.spot {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none;
+  color: var(--paper); cursor: pointer; pointer-events: auto;
+  transition: opacity 0.35s ease;
+}
+.spot.is-off { pointer-events: none; }
+.spot__rings { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; display: grid; place-items: center; }
+.spot__rings i {
+  position: absolute; border-radius: 50%; border: 1.5px solid rgba(242, 211, 138, 0.9);
+}
+.spot__rings i:nth-child(1) { width: 14px; height: 14px; background: #F2D38A; border: 0; box-shadow: 0 0 0 3px rgba(31, 42, 36, 0.35); }
+.spot__rings i:nth-child(2) { width: 30px; height: 30px; opacity: 0.9; }
+.spot__rings i:nth-child(3) { width: 30px; height: 30px; animation: ring-out 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+@keyframes ring-out { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.1); opacity: 0; } }
+.spot__label {
+  position: absolute; left: 22px; top: -14px; white-space: nowrap;
+  padding: 6px 11px; border-radius: 999px;
+  background: rgba(31, 42, 36, 0.78); color: var(--paper);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font: 500 13px/16px 'Inter Variable', system-ui, sans-serif; letter-spacing: 0.01em;
+  opacity: 0.92; transform: none;
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease;
+}
+.spot:hover .spot__label { background: rgba(31, 42, 36, 0.92); }
+.spot--left .spot__label { left: auto; right: 22px; }
+.spot:hover .spot__label, .spot:focus-visible .spot__label, .spot[aria-expanded='true'] .spot__label { opacity: 1; transform: none; }
+.spot:focus-visible { outline: none; }
+.spot:focus-visible .spot__rings i:nth-child(2) { border-color: #fff; box-shadow: 0 0 0 2px #F2D38A; }
+.spot[aria-expanded='true'] .spot__rings i:nth-child(3) { animation: none; opacity: 0; }
+
+/* kartu penjelasan: muncul di samping titik; di ponsel sebagai lembar bawah */
+.spot-card {
+  position: fixed; z-index: 6; left: 0; top: 0;
+  width: min(320px, calc(100vw - 32px));
+  translate: calc(var(--x, 50vw) + 30px) calc(var(--y, 50vh) - 50%);
+  padding: 18px 20px 18px; border-radius: 18px;
+  background: rgba(244, 239, 230, 0.94); color: var(--ink);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 18px 40px -18px rgba(20, 26, 22, 0.45);
+  opacity: 0; transform: translateY(6px) scale(0.98);
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.spot-card--left { translate: calc(var(--x, 50vw) - 100% - 30px) calc(var(--y, 50vh) - 50%); }
+.spot-card.is-open { opacity: 1; transform: none; }
+.spot-card[hidden] { display: none; }
+.spot-card__kicker { margin: 0 0 4px; font: 600 11px/1.2 'Inter Variable', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--moss); }
+.spot-card__title { margin: 0 28px 8px 0; font: 500 24px/1.15 'Fraunces Variable', Georgia, serif; }
+.spot-card__body { margin: 0; font: 400 15px/1.55 'Inter Variable', system-ui, sans-serif; color: #33403a; }
+.spot-card__close {
+  position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); cursor: pointer;
+}
+.spot-card__close:hover { background: rgba(31, 42, 36, 0.08); }
+.spot-card__close:focus-visible, .spot-card__again:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+.spot-card__again {
+  margin-top: 14px; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(94, 124, 74, 0.45);
+  background: transparent; color: var(--ink); font: 500 14px/1 'Inter Variable', system-ui, sans-serif; cursor: pointer;
+}
+.spot-card__again:hover { background: rgba(94, 124, 74, 0.12); }
+.spot-card__again[hidden] { display: none; }
+
+/* ---- dok pandangan: putar & sembunyikan teks */
+.view-dock {
+  position: fixed; left: clamp(12px, 2.5vw, 32px); bottom: clamp(14px, 3vh, 28px); z-index: 5;
+  display: flex; align-items: center; gap: 8px; color: var(--fg);
+  font: 500 13px/1 'Inter Variable', system-ui, sans-serif;
+}
+.view-dock[hidden] { display: none; }
+.view-dock__orbit {
+  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+  background: rgba(31, 42, 36, 0.28); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+body[data-tone='ink'] .view-dock__orbit, body[data-tone='ink'] .view-dock__text { background: rgba(244, 239, 230, 0.6); }
+.view-dock__btn {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 40px; height: 40px; justify-content: center;
+  padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer;
+  font: inherit;
+}
+.view-dock__btn:hover { background: rgba(255, 255, 255, 0.12); }
+.view-dock__btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.view-dock__text { background: rgba(31, 42, 36, 0.28); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); padding: 0 14px 0 12px; }
+.view-dock__text .slash { opacity: 0; }
+.view-dock__text[aria-pressed='true'] .slash { opacity: 1; }
+.view-dock__hint { padding: 0 6px; opacity: 0.85; white-space: nowrap; transition: opacity 0.4s ease, max-width 0.5s ease; max-width: 200px; overflow: hidden; }
+.view-dock.is-used .view-dock__hint { opacity: 0; max-width: 0; padding: 0; }
+
+/* teks cerita disembunyikan atas permintaan pengguna */
+.chapter__text, .epilogue { transition: visibility 0s linear 0.3s, filter 0.3s ease; }
+body.is-text-hidden .chapter__text, body.is-text-hidden .epilogue { visibility: hidden; transition: visibility 0s; }
+
+@media (max-width: 767px) {
+  .view-dock { left: 12px; bottom: 14px; }
+  .view-dock__hint { display: none; }
+  .view-dock__text .view-dock__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .view-dock__text { padding: 0 10px; }
+  .spot-card {
+    left: 12px; right: 12px; top: auto; bottom: 66px; width: auto; translate: none;
+    border-radius: 20px; padding: 18px 18px 16px;
+  }
+  .spot-card--left { translate: none; }
+  .spot__label { display: none; }
+  .spot[aria-expanded='true'] .spot__label, .spot:focus-visible .spot__label { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spot__rings i:nth-child(3) { animation: none; opacity: 0; }
+  .spot-card { transition: opacity 0.2s ease; transform: none; }
+  .view-dock__hint { transition: none; }
+}

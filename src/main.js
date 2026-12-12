@@ -1,5 +1,5 @@
 import './styles/main.css';
-import { Group, Timer, Vector3 } from 'three';
+import { Group, Raycaster, Timer, Vector2, Vector3 } from 'three';
 import { CHAPTERS } from './core/chapters.js';
 import { getSceneState } from './core/sceneState.js';
 import { sampleCamera } from './core/cameraPath.js';
@@ -26,6 +26,11 @@ import { createLightningBolt } from './scene/lightningBolt.js';
 import { createSeedCarrier } from './scene/seedCarrier.js';
 import { createGermination } from './scene/germination.js';
 import { createSoilPlug } from './scene/soilPlug.js';
+import { createTreeGuests } from './scene/treeGuests.js';
+import { createHotspots } from './ui/hotspots.js';
+import { createViewControls } from './ui/viewControls.js';
+import { activeHotspots } from './core/hotspots.js';
+import { orbitPosition } from './core/orbit.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
 history.scrollRestoration = 'auto';
@@ -75,6 +80,16 @@ const restart = createRestartButton(ui, {
     focus: () => sections[0].querySelector('h2').focus({ preventScroll: true }),
   }),
 });
+
+// ---- interaksi: titik "ketuk untuk tahu", hewan yang bisa disentuh, putar pandangan, sembunyikan teks
+const scene3d = { tree: null, guests: null, habitat: null, particles: null, germination: null, seed: null };
+const anchors = {}; // nama → (Vector3) => Vector3 (posisi dunia)
+function runAction(action) {
+  if (action === 'shake') { scene3d.tree?.shake(); scene3d.particles?.burst(); return; }
+  scene3d.guests?.poke(action);
+}
+const hotspots = createHotspots(ui, { onAction: runAction });
+const view = createViewControls(ui, { motion, onTap: (x, y) => pickAt(x, y) });
 
 // targetProgress = posisi scroll; progress = yang ditampilkan (mengejar target dengan inersia, spec §8).
 let targetProgress = 0;
@@ -158,7 +173,11 @@ function frame(now) {
   pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 4);
   pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 4);
   const shake = motion.shake ? 0.03 * state.lightning : 0;
-  stage.setCamera(sampleCamera(progress), [
+  const scrolling = Math.abs(targetProgress - progress) > 2e-4;
+  const yaw = view.update(dt, state, scrolling);
+  const shot = sampleCamera(progress);
+  if (yaw) shot.position = orbitPosition(shot.position, shot.target, yaw);
+  stage.setCamera(shot, [
     idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
     idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
     idle[2],
@@ -175,10 +194,45 @@ function frame(now) {
   if (state.residentLabels > 0 && residentAnchors.length) {
     residentLabels.update(state, residentAnchors.map(a => projectToScreen(a, stage.camera)));
   } else residentLabels.update(state, []);
+  hotspots.update(activeHotspots(state), h => {
+    const f = anchors[h.anchor];
+    return f ? projectPoint(f(projVec2), stage.camera) : null;
+  });
   debug?.update(state);
   requestAnimationFrame(frame);
 }
 const projVec = new Vector3();
+const projVec2 = new Vector3();
+function projectPoint(v, camera) {
+  v.project(camera);
+  const x = (v.x + 1) / 2 * innerWidth;
+  const y = (1 - v.y) / 2 * innerHeight;
+  return { x, y, onScreen: v.z < 1 && x > 24 && x < innerWidth - 24 && y > 24 && y < innerHeight - 24 };
+}
+// sentuhan langsung pada benda di adegan
+const raycaster = new Raycaster();
+const ndc = new Vector2();
+const HOTSPOT_FOR = { robin: 'robin', squirrel: 'squirrel', owl: 'owl' };
+function pickAt(x, y) {
+  if (!stage || !island) return;
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, stage.camera);
+  const targets = [];
+  const add = (obj, run) => { if (obj?.visible) targets.push({ obj, run }); };
+  const g = scene3d.guests;
+  if (g) for (const id of g.visibleIds()) add(g.objects[id], () => { g.poke(id); hotspots.show(HOTSPOT_FOR[id]); });
+  const hb = scene3d.habitat;
+  if (hb) for (const r of hb.residents) add(r.object, () => hb.poke(r.id));
+  const state = getSceneState(progress);
+  if (state.chapter.id === 'biji' && scene3d.seed) add(scene3d.seed, () => hotspots.show('seed'));
+  if (state.chapter.id === 'gugur' && scene3d.treeRoot) add(scene3d.treeRoot, () => { runAction('shake'); hotspots.show('colour'); });
+  let best = null;
+  for (const tgt of targets) {
+    const hit = raycaster.intersectObject(tgt.obj, true)[0];
+    if (hit && (!best || hit.distance < best.d)) best = { d: hit.distance, run: tgt.run };
+  }
+  best?.run();
+}
 function projectToScreen(obj, camera) {
   obj.getWorldPosition(projVec).project(camera);
   const x = (projVec.x + 1) / 2 * innerWidth;
@@ -215,10 +269,22 @@ async function setup3d(assets, signal) {
     animated.push({ update: (_dt, t) => carrier.update(t) });
   }
   animated.push({ update: (_dt, t) => tree.update(t) });
+  scene3d.tree = tree;
+  scene3d.treeRoot = assets.tree;
+  scene3d.seed = assets.seed;
   // biji & kecambah prosedural (setelah treeController & burung, agar pose tahapnya yang berlaku)
   const germination = createGermination({ seed: assets.seed, sprout: assets.sprout, tree: assets.tree, motion });
   controllers.push(germination);
   animated.push({ update: (_dt, t) => germination.update(t) });
+  scene3d.germination = germination;
+  const V = () => new Vector3();
+  const islandPoint = (x, y, z) => v => island.localToWorld(v.set(x, y, z));
+  anchors.seed = v => assets.seed.getWorldPosition(v).add(V().set(0, 0.08, 0));
+  anchors.rootTip = v => germination.rootTipWorld(v);
+  anchors.sproutHead = v => germination.headWorld(v).add(V().set(0, 0.05, 0));
+  anchors.trunkMid = islandPoint(0.05, 1.9, 0.55);
+  anchors.canopy = islandPoint(0.2, 4.6, 0.9);
+  anchors.log = islandPoint(-2.6, 1.15, 0.35);
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });
   });
@@ -231,6 +297,12 @@ async function setup3d(assets, signal) {
   controllers.push(soilPlug);
 
   const particles = createParticles(stage.scene, { max: motion.maxParticles, camera: stage.camera });
+  scene3d.particles = particles;
+  const guests = createTreeGuests(island, { motion });
+  controllers.push(guests);
+  animated.push({ update: (_dt, t) => guests.update(t) });
+  scene3d.guests = guests;
+  for (const k of ['robin', 'squirrel', 'squirrelGround', 'owl']) anchors[k] = v => island.localToWorld(v.copy(guests.anchors[k]));
   controllers.push(particles);
   animated.push(particles);
 
@@ -243,6 +315,7 @@ async function setup3d(assets, signal) {
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });
     residentAnchors = habitat.residents.map(r => r.anchor);
+    scene3d.habitat = habitat;
     try {
       const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
       controllers.push(fauna);
@@ -260,7 +333,7 @@ async function setup3d(assets, signal) {
       targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
-    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage };
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d };
   }
 
   scroll.refresh();

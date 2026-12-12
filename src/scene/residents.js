@@ -34,14 +34,14 @@ const SIZE = 1.6; // hewan dibesarkan agar terbaca dari kamera tur
 
 // ------------------------------------------------------------------ material & bentuk
 const mat = color => new MeshStandardMaterial({ color, roughness: 0.85, flatShading: true });
-const M = {
+export const M = {
   fur: mat('#9A5B34'), furLight: mat('#E3C49A'), furDark: mat('#6B3E24'), nut: mat('#8C6A3F'),
   mouse: mat('#857565'), mouseLight: mat('#C9B8A4'), pink: mat('#E7A3A0'),
   frog: mat('#5E9440'), frogDark: mat('#3F6B2C'), frogBelly: mat('#D3DB8E'), eye: mat('#1C1815'), eyeGold: mat('#C9A23F'),
   stem: mat('#7A9A4A'), leaf: mat('#9BC25A'),
   wpBody: mat('#26262B'), wpWhite: mat('#F2EFE8'), wpRed: mat('#C4432B'), beak: mat('#4A443D'),
 };
-function part(geo, material, pos, scale = [1, 1, 1], rot = [0, 0, 0]) {
+export function part(geo, material, pos, scale = [1, 1, 1], rot = [0, 0, 0]) {
   const m = new Mesh(geo, material);
   m.position.set(...pos);
   m.scale.set(...scale);
@@ -49,15 +49,15 @@ function part(geo, material, pos, scale = [1, 1, 1], rot = [0, 0, 0]) {
   m.castShadow = true;
   return m;
 }
-const blob = (r, d = 1) => new IcosahedronGeometry(r, d);
-const group = (pos = [0, 0, 0], ...kids) => {
+export const blob = (r, d = 1) => new IcosahedronGeometry(r, d);
+export const group = (pos = [0, 0, 0], ...kids) => {
   const g = new Group();
   g.position.set(...pos);
   kids.forEach(k => g.add(k));
   return g;
 };
 /** Rantai ruas (ekor): tiap ruas anak ruas sebelumnya, sehingga gelombang merambat ke ujung. */
-function chain(n, len, makeSeg) {
+export function chain(n, len, makeSeg) {
   const segs = [];
   for (let i = 0; i < n; i++) {
     const s = new Group();
@@ -71,7 +71,7 @@ function chain(n, len, makeSeg) {
   return segs;
 }
 
-function squirrel() {
+export function squirrel() {
   const g = new Group();
   const body = group([0, 0, -0.02]);
   body.add(part(blob(0.09), M.fur, [0, 0.1, 0.02], [0.85, 1.15, 0.9], [-0.2, 0, 0]));
@@ -305,7 +305,7 @@ const pick = (rand, weights) => {
 };
 
 /** Kedipan: sesekali (kadang dua kali beruntun); 0 = terbuka, 1 = tertutup. */
-function blink(t, seed) {
+export function blink(t, seed) {
   const P = 3.3;
   const k = Math.floor(t / P + seed);
   const s = t - (k - seed) * P;

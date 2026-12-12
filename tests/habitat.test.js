@@ -134,3 +134,18 @@ test('residents go about their day: squirrel hops along the log, mouse forages, 
   expect(caught.some(Boolean)).toBe(true);
   expect(caught.every(Boolean)).toBe(false);
 });
+test('a tapped resident hops and lands back in place, also with reduced motion', () => {
+  for (const reducedMotion of [false, true]) {
+    const a = fakeHabitat();
+    const h = createHabitatController({ ...a, motion: { reducedMotion } });
+    const s = stateAt('rumah', 0.6);
+    const frog = h.residents.find(r => r.id === 'frog').object;
+    h.apply(s); h.update(20);
+    const rest = frog.position.y;
+    expect(h.poke('frog')).toBe(true);
+    h.apply(s); h.update(20.3);
+    expect(frog.position.y).toBeGreaterThan(rest + 0.05);
+    h.apply(s); h.update(22);
+    expect(frog.position.y).toBeCloseTo(rest, 9);
+  }
+});
