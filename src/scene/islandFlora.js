@@ -6,14 +6,24 @@ import { D2R, inCut, topY } from '../core/islandShape.js';
 import { mulberry32 } from '../core/scatter.js';
 import { lerpHex } from '../core/color.js';
 import { applyWind } from './wind.js';
+import { leafColorFor } from '../core/treePose.js';
 
 // Flora di atas pulau, seperti pulau melayang di gambar acuan: rumpun pakis, bongkah batu berlumut,
 // dan dua pohon tetangga yang lebih kecil di belakang. Semuanya mengikuti musim.
+// Pohon tetangga baru tumbuh di musim semi, setelah pohon utama dewasa (benihnya dari pohon itu);
+// daunnya mengikuti warna daun pohon utama (treePose), kecuali emas di musim gugur & gundul di musim dingin.
 
 const SNOW = '#EEF2F6';
-const CROWN = {
-  intro: '#5E7F3E', biji: '#5E7F3E', tunas: '#6E9B4A', tumbuh: '#6E9B4A', semi: '#F1C9D4',
-  panas: '#3F7A38', gugur: '#E2A238', dingin: '#6B5A48', tumbang: '#33492E', rumah: '#5E8A3E',
+const CROWN = { gugur: '#E2A238', tumbang: '#33492E', rumah: '#5E8A3E' };
+const SAME_AS_MAIN = ['semi', 'panas'];
+const BEFORE = ['intro', 'biji', 'tunas', 'tumbuh'];
+const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+/** Tumbuh selama musim semi (0 → 1); pohon kedua sedikit menyusul. */
+export const neighbourGrowth = (state, k) => {
+  const { id, local } = state.chapter;
+  if (BEFORE.includes(id)) return 0;
+  if (id !== 'semi') return 1;
+  return smooth((local - 0.05 - k * 0.12) / 0.6);
 };
 const FERN = {
   intro: '#4F7A34', biji: '#4F7A34', tunas: '#5C8A3A', tumbuh: '#5C8A3A', semi: '#7FB04A',
@@ -105,16 +115,18 @@ function neighbourTree(t, mats) {
   fork2.rotation.set(0.2, 0, 0.6);
   g.add(trunk, fork, fork2);
   const crown = new Group();
-  for (const [x, y, z, r] of [[0, t.h + 0.12, 0, 0.42], [0.3, t.h - 0.05, 0.05, 0.3], [-0.28, t.h, -0.05, 0.32], [0.05, t.h + 0.38, 0.02, 0.27]]) {
-    const m = new Mesh(new IcosahedronGeometry(r, 0), mats.crown);
+  const blobs = [];
+  for (const [k, [x, y, z, r]] of [[0, t.h + 0.12, 0, 0.42], [0.3, t.h - 0.05, 0.05, 0.3], [-0.28, t.h, -0.05, 0.32], [0.05, t.h + 0.38, 0.02, 0.27]].entries()) {
+    const m = new Mesh(new IcosahedronGeometry(r, 0), mats.crowns[k]);
     m.position.set(x, y, z);
     m.rotation.set(x * 3, y, z * 5);
     m.castShadow = true;
     crown.add(m);
+    blobs.push(m);
   }
   g.add(crown);
   trunk.castShadow = true;
-  return { group: g, crown };
+  return { group: g, crown, blobs, base: t.s };
 }
 
 export function createIslandFlora(island) {
@@ -123,13 +135,13 @@ export function createIslandFlora(island) {
   root.name = 'IslandFlora';
   const mats = {
     bark: new MeshStandardMaterial({ color: '#5B4231', roughness: 0.9, flatShading: true }),
-    crown: new MeshStandardMaterial({ color: CROWN.intro, roughness: 0.85, flatShading: true }),
+    crowns: [0, 1, 2, 3].map(() => new MeshStandardMaterial({ color: '#6E9B4A', roughness: 0.85, flatShading: true })),
     fern: new MeshStandardMaterial({ color: FERN.intro, roughness: 0.85, side: DoubleSide, flatShading: true }),
     rock: new MeshStandardMaterial({ color: '#A39672', roughness: 0.95, flatShading: true }),
     moss: new MeshStandardMaterial({ color: MOSS.intro, roughness: 1, flatShading: true }),
   };
   applyWind(mats.fern, { amplitude: 0.04, kind: 'leaves' });
-  applyWind(mats.crown, { amplitude: 0.025, kind: 'leaves' });
+  mats.crowns.forEach(m => applyWind(m, { amplitude: 0.025, kind: 'leaves' }));
 
   const nt = trees.map(t => neighbourTree(t, mats));
   nt.forEach(t => root.add(t.group));
@@ -181,11 +193,20 @@ export function createIslandFlora(island) {
     root,
     materials: mats,
     crowns: nt.map(t => t.crown),
+    crownMaterials: mats.crowns,
+    trees: nt.map(t => t.group),
     apply(state) {
       const id = state.chapter.id;
       const snow = state.snowCover ?? 0;
-      mats.crown.color.set(CROWN[id] ?? CROWN.intro);
-      nt.forEach(t => { t.crown.visible = id !== 'dingin'; });
+      mats.crowns.forEach((m, i) => m.color.set(SAME_AS_MAIN.includes(id) ? leafColorFor(i, state) : CROWN[id] ?? '#6E9B4A'));
+      nt.forEach((t, k) => {
+        // tumbuh dari tanah: batang memanjang dulu, gumpalan daun mekar satu per satu
+        const g = neighbourGrowth(state, k);
+        t.group.visible = g > 0.001;
+        t.group.scale.set(t.base * (0.3 + 0.7 * g), t.base * g, t.base * (0.3 + 0.7 * g));
+        t.blobs.forEach((b, j) => b.scale.setScalar(Math.max(0.001, smooth((g - 0.35 - j * 0.1) / 0.35))));
+        t.crown.visible = id !== 'dingin';
+      });
       mats.bark.color.set(lerpHex('#5B4231', SNOW, snow * 0.25));
       mats.fern.color.set(lerpHex(FERN[id] ?? FERN.intro, SNOW, snow * 0.55));
       mats.moss.color.set(lerpHex(MOSS[id] ?? MOSS.intro, SNOW, snow * 0.85));
