@@ -40,7 +40,7 @@ export const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
  * Deterministik; dipakai juga oleh render gambar statis di Blender.
  */
 export function scatterLayout() {
-  const grass = scatterOnDisc({ count: 700, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  const grass = scatterOnDisc({ count: 380, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
   const flowerCenters = scatterOnDisc({ count: 16, radius: 3.5, minRadius: 0.9, seed: 12, excludeAngle: WEDGE });
   const flowers = [];
   flowerCenters.forEach((c, k) => {
@@ -125,7 +125,8 @@ export function createEnvironment(scene, { environment }, motion) {
   // --- rumput
   const grassTpl = template(find('GrassTuft'));
   const layout = scatterLayout();
-  const grassPts = layout.grass;
+  // rumput pendek & jarang: sekadar sentuhan di sela tanaman, bukan hamparan penuh
+  const grassPts = layout.grass.map(p => ({ ...p, scale: p.scale * 0.6 }));
   const grass = instanced(grassTpl, grassPts, -0.02, { light: 0.14, hue: 0.12, tall: true }, 101);
   grass.name = 'GrassInstances';
   applyWind(grass.material, { amplitude: 0.08, kind: 'grass' });

@@ -1,53 +1,84 @@
-import { BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import {
+  BoxGeometry, BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
+  MeshBasicMaterial, Vector3,
+} from 'three';
 
-// Kawanan burung di bab terakhir (Full Circle): datang dari kejauhan, lalu berputar pelan tinggi di atas pulau
-// dalam formasi V yang longgar. Tiap burung bergoyang sendiri di dalam formasi, menghadap arah terbangnya,
-// miring saat berbelok, dan bergantian mengepak lalu meluncur — seperti kawanan sungguhan.
+// Kawanan burung di bab terakhir (Full Circle): sangat jauh di belakang pulau, tampak sebagai siluet samar.
+// Mereka melintas lurus dan tenang dalam formasi V yang rapi — semua menghadap arah yang sama, mengepak
+// hampir serempak lalu meluncur bersama — kemudian menghilang di cakrawala dan kawanan berikutnya melintas.
 
 const UP = new Vector3(0, 1, 0);
 const sm = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const FAR = new Vector3(-1, 0.3, -0.6).normalize().multiplyScalar(30);
 
-/** 1 = mengepak penuh, 0 = meluncur dengan sayap terbentang. Burung berbeda punya ritme berbeda. */
+// lintasan lurus melintasi langit (ruang pulau), dari kiri jauh ke kanan, sedikit menjauh & naik
+const FROM = new Vector3(-24, 3.4, -30);
+const TO = new Vector3(24, 3.9, -35);
+const PERIOD = 46; // detik untuk satu kali melintas
+
+/** 1 = mengepak, 0 = meluncur dengan sayap terbentang. Kawanan berirama hampir serempak. */
 export function flapAmount(i, t) {
-  const period = 4.2 + (i % 3) * 0.9;
-  const ph = (((t + i * 1.7) % period) + period) % period;
+  const period = 4.6;
+  const ph = (((t + i * 0.18) % period) + period) % period;
   const on = period * 0.55;
   return sm(ph / 0.35) * (1 - sm((ph - on) / 0.45));
 }
 
-/**
- * Pusat kawanan: lingkaran lonjong lambat di langit sangat jauh di belakang pulau —
- * tetap di bidang pandang kamera bab terakhir saat menjauh — yang mengembang-mengempis dan naik-turun halus.
- */
+/** Pusat kawanan: bergerak lurus dengan kecepatan tetap, naik-turun sangat halus. */
 function centre(t, out) {
-  const a = t * 0.045;
-  const r = 1 + 0.12 * Math.sin(t * 0.11);
-  return out.set(-12 + Math.cos(a) * 13 * r, 4.6 + 0.5 * Math.sin(t * 0.17), -32 + Math.sin(a) * 4 * r);
+  const u = (((t + 6) / PERIOD) % 1 + 1) % 1;
+  out.lerpVectors(FROM, TO, u);
+  out.y += 0.25 * Math.sin(t * 0.25);
+  return out;
+}
+
+/** Sayap dua ruas: bagian dalam lebar, ujung meruncing dan menyapu ke belakang (bisa menekuk saat mengepak). */
+function wing(mat, s) {
+  const tri = pts => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+    g.computeVertexNormals();
+    return new Mesh(g, mat);
+  };
+  const root = new Group();
+  root.position.set(s * 0.05, 0.03, 0.03);
+  root.add(tri([
+    0, 0, 0.08, s * 0.22, 0, 0.05, s * 0.22, 0, -0.06,
+    0, 0, 0.08, s * 0.22, 0, -0.06, 0, 0, -0.07,
+  ]));
+  const tip = new Group();
+  tip.position.set(s * 0.22, 0, 0);
+  tip.add(tri([0, 0, 0.05, s * 0.26, 0, -0.1, 0, 0, -0.06]));
+  root.add(tip);
+  root.userData.tip = tip;
+  return root;
 }
 
 function birdMesh(mat) {
   const g = new Group();
-  const body = new Mesh(new ConeGeometry(0.07, 0.42, 5).rotateX(Math.PI / 2), mat); // ujung runcing ke depan
-  const tail = new Mesh(new ConeGeometry(0.06, 0.16, 3).rotateX(-Math.PI / 2).translate(0, 0, -0.24), mat);
-  tail.scale.set(1.4, 0.3, 1);
-  g.add(body, tail);
-  const wings = [-1, 1].map(s => {
-    const pivot = new Group();
-    pivot.position.set(s * 0.04, 0.02, 0.02);
-    const w = new BufferGeometry();
-    // sayap meruncing: pangkal lebar, ujung menyapu ke belakang
-    w.setAttribute('position', new Float32BufferAttribute([
-      0, 0, 0.1, s * 0.5, 0, -0.08, 0, 0, -0.1,
-      0, 0, 0.1, s * 0.25, 0, 0.04, s * 0.5, 0, -0.08,
-    ], 3));
-    w.computeVertexNormals();
-    pivot.add(new Mesh(w, mat));
-    g.add(pivot);
-    return pivot;
+  const body = new Mesh(new IcosahedronGeometry(0.07, 1).scale(0.9, 0.8, 2.5), mat);
+  const head = new Mesh(new IcosahedronGeometry(0.052, 1), mat);
+  head.position.set(0, 0.035, 0.2);
+  const beak = new Mesh(new ConeGeometry(0.016, 0.06, 4).rotateX(Math.PI / 2), mat);
+  beak.position.set(0, 0.03, 0.27);
+  // ekor kipas di belakang tubuh
+  const tg = new BufferGeometry();
+  tg.setAttribute('position', new Float32BufferAttribute([
+    0, 0.01, -0.15, -0.08, 0, -0.33, 0.08, 0, -0.33,
+  ], 3));
+  tg.computeVertexNormals();
+  const tail = new Mesh(tg, mat);
+  // kaki kecil terlipat ke belakang di bawah tubuh
+  const feet = [-1, 1].map(s => {
+    const f = new Mesh(new BoxGeometry(0.012, 0.012, 0.09), mat);
+    f.position.set(s * 0.025, -0.055, -0.1);
+    f.rotation.x = 0.25;
+    return f;
   });
+  const wings = [-1, 1].map(s => wing(mat, s));
+  g.add(body, head, beak, tail, ...feet, ...wings);
   g.rotation.order = 'YXZ';
-  g.userData = { wings };
+  g.userData = { body, head, beak, tail, feet, wings };
   return g;
 }
 
@@ -55,30 +86,29 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
   const group = new Group();
   group.name = 'Flock';
   group.visible = false;
-  // sangat jauh: hanya siluet samar yang larut ke warna langit, seperti bayang-bayang
-  const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity: 0.45, side: 2, fog: false });
+  // sangat jauh: hanya siluet samar yang larut ke warna langit
+  const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity: 0.5, side: 2, fog: false });
   const birds = Array.from({ length: count }, () => birdMesh(mat));
-  birds.forEach(b => { b.scale.setScalar(1.1); group.add(b); });
+  birds.forEach(b => { b.scale.setScalar(1.25); group.add(b); });
   parent.add(group);
 
   let arrive = 1;
   const c0 = new Vector3(), c1 = new Vector3(), tan = new Vector3(), side = new Vector3();
   const posOf = (i, t, out) => {
     centre(t, c0);
-    centre(t + 0.1, c1);
-    tan.subVectors(c1, c0).normalize();
+    c1.subVectors(TO, FROM);
+    tan.copy(c1).normalize();
     side.crossVectors(UP, tan).normalize();
-    // formasi V longgar: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
+    // formasi V yang rapi: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
     const row = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);
     out.copy(c0).addScaledVector(tan, -row * 1.3).addScaledVector(side, s * row * 1.15);
-    // goyangan pribadi tiap burung
-    out.x += 0.22 * Math.sin(t * 0.7 + i * 2.1) + 0.1 * Math.sin(t * 1.9 + i);
-    out.y += 0.18 * Math.sin(t * 0.9 + i * 1.3) + row * 0.05;
-    out.z += 0.22 * Math.cos(t * 0.6 + i * 1.7);
+    // ayunan kecil saja, supaya tetap teratur tapi tidak kaku
+    out.y += 0.05 * Math.sin(t * 0.9 + i * 1.3);
+    out.addScaledVector(side, 0.04 * Math.sin(t * 0.6 + i * 2.1));
     return out.addScaledVector(FAR, 1 - arrive);
   };
 
-  const p = new Vector3(), q = new Vector3(), r = new Vector3(), v = new Vector3(), v2 = new Vector3();
+  const p = new Vector3(), q = new Vector3(), v = new Vector3();
   return {
     group,
     birds,
@@ -90,24 +120,21 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
     },
     update(time) {
       if (!group.visible) return;
-      const t = reducedMotion ? 12 : time;
+      const t = reducedMotion ? 20 : time;
       birds.forEach((b, i) => {
         posOf(i, t, p);
         posOf(i, t + 0.05, q);
-        posOf(i, t + 0.1, r);
         v.subVectors(q, p).normalize();
-        v2.subVectors(r, q).normalize();
-        const yaw = Math.atan2(v.x, v.z);
-        const pitch = -Math.asin(Math.max(-1, Math.min(1, v.y)));
-        // miring ke dalam belokan
-        const turn = Math.atan2(v2.x, v2.z) - yaw;
-        const bank = Math.max(-0.6, Math.min(0.6, -Math.atan2(Math.sin(turn), Math.cos(turn)) * 18));
         const f = reducedMotion ? 0 : flapAmount(i, t);
-        const beat = Math.sin(t * 10 + i * 1.3);
+        const beat = Math.sin(t * 9 + i * 0.4);
         b.position.copy(p);
-        b.position.y += beat * 0.03 * f;
-        b.rotation.set(pitch, yaw, bank);
-        b.userData.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * (f * beat * 0.85 + (1 - f) * -0.12); });
+        b.position.y += beat * 0.025 * f;
+        b.rotation.set(-Math.asin(Math.max(-1, Math.min(1, v.y))), Math.atan2(v.x, v.z), 0);
+        b.userData.wings.forEach((w, k) => {
+          const s = k ? 1 : -1; // sayap kiri (−x) & kanan (+x)
+          w.rotation.z = -s * (f * beat * 0.75 + (1 - f) * 0.1);
+          w.userData.tip.rotation.z = -s * f * Math.sin(t * 9 + i * 0.4 - 0.6) * 0.5;
+        });
       });
     },
   };

@@ -54,3 +54,26 @@ test('wings flap in bursts, then the bird glides with wings held out', () => {
   expect(Math.min(...s)).toBeLessThan(0.05);
   expect(Math.max(...s)).toBeGreaterThan(0.95);
 });
+
+test('each bird is shaped like a bird: head with beak, body, tail, two jointed wings and tucked feet', () => {
+  const f = make();
+  const u = f.birds[0].userData;
+  for (const k of ['head', 'beak', 'body', 'tail']) expect(u[k]).toBeTruthy();
+  expect(u.wings.length).toBe(2);
+  u.wings.forEach(w => expect(w.userData.tip).toBeTruthy()); // inner wing + outer wing tip
+  expect(u.feet.length).toBe(2);
+});
+
+test('the flock flies a straight, steady course in formation, all heading the same way', () => {
+  const f = make();
+  f.apply(stateAt('rumah', 0.8));
+  const dirs = [];
+  for (const t of [30, 31, 32]) {
+    f.update(t);
+    const p = f.birds.map(b => b.position.clone());
+    f.update(t + 0.1);
+    dirs.push(...f.birds.map((b, i) => b.position.clone().sub(p[i]).setY(0).normalize()));
+  }
+  // every bird, at every moment, flies (almost) the same heading
+  dirs.forEach(d => expect(d.dot(dirs[0])).toBeGreaterThan(0.97));
+});

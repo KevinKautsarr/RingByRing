@@ -1,6 +1,7 @@
 import { Group, Raycaster, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
 import { createResidents, LOG_SEEDLING_POS } from './residents.js';
+import { createLogDetail } from './logDetail.js';
 import { pokeDuration, pokeOffset } from '../core/poke.js';
 import { actionPose, ACTION_DUR } from '../core/residentActions.js';
 
@@ -78,6 +79,10 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       }
     });
   }
+  // ujung patah bergerigi, lumut alami & rumput kecil; gumpal lumut lama dari aset disembunyikan
+  const detail = createLogDetail(log);
+  fadeMats.push(...detail.materials);
+  moss.forEach(o => { o.visible = false; });
   let lastFade = 1;
   const setFade = v => {
     if (v === lastFade) return;
@@ -168,6 +173,7 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       log.visible = state.habitatVisible;
       setFade(state.habitatVisible ? state.logBlend : 1);
       staggered(moss, state.habitatGrowth);
+      detail.apply(state.habitatGrowth);
       staggered(mushrooms, state.habitatGrowth);
       newSeed.visible = state.habitatVisible && state.newSeedDrop > 0;
       newSeed.position.lerpVectors(SEED_FROM, SEED_TO, state.newSeedDrop * state.newSeedDrop);
