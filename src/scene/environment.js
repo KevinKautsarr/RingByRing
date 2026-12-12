@@ -1,4 +1,5 @@
 import { createWorm } from './worm.js';
+import { cloudGeometry } from './cloudShape.js';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry,
@@ -180,6 +181,14 @@ export function createEnvironment(scene, { environment }, motion) {
     if (base) {
       o.material = base.clone();
       o.material.transparent = true;
+      // cumulus lembut: gumpalan bulat berbayang halus, puncak terang & perut teduh (warna per titik)
+      Object.assign(o.material, { vertexColors: true, flatShading: false, roughness: 1, metalness: 0 });
+      o.material.emissive?.set('#30343C');
+      o.material.needsUpdate = true;
+    }
+    if (o.isMesh) {
+      o.geometry.dispose?.();
+      o.geometry = cloudGeometry(i + 1);
     }
     o.castShadow = false;
     o.scale.multiplyScalar(1.5);

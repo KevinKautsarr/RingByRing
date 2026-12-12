@@ -18,13 +18,32 @@ test('bolt shows only around the strike', () => {
   expect(bolt.mesh.visible).toBe(false);
   expect(bolt.light.intensity).toBe(0);
 });
-test('an ember glows where the bolt hit, riding the falling tree, then dies out', () => {
+test('the bolt strikes the trunk low down, exactly where it snaps, not the crown', () => {
+  const { bolt } = make();
+  expect(bolt.impact.y).toBeLessThan(0.8);
+  expect(Math.hypot(bolt.impact.x, bolt.impact.z)).toBeLessThan(0.6);
+  bolt.mesh.updateMatrixWorld(true);
+  let lowest = Infinity;
+  bolt.mesh.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.computeBoundingBox();
+    lowest = Math.min(lowest, o.geometry.boundingBox.min.y);
+  });
+  expect(Math.abs(lowest - bolt.impact.y)).toBeLessThan(0.2);
+});
+test('sparks burst from the impact, then a charred, splintered stump stays as the tree falls', () => {
   const { tree, bolt } = make();
-  expect(bolt.ember.parent).toBe(tree);
-  bolt.apply(stateAt('tumbang', 0.5));
+  bolt.apply(stateAt('tumbang', 0.3));
+  expect(bolt.stump.visible).toBe(false);
+  expect(bolt.sparks.visible).toBe(false);
+  bolt.apply(stateAt('tumbang', 0.38));
+  expect(bolt.sparks.visible).toBe(true);
+  bolt.apply(stateAt('tumbang', 0.6));
+  expect(bolt.stump.visible).toBe(true);
   expect(bolt.ember.visible).toBe(true);
+  expect(bolt.ember.parent).not.toBe(tree); // stays on the stump, at the break
+  expect(bolt.ember.position.distanceTo(bolt.impact)).toBeLessThan(0.15);
   bolt.apply(stateAt('tumbang', 0.95));
   expect(bolt.ember.visible).toBe(false);
-  bolt.apply(stateAt('tumbang', 0.2));
-  expect(bolt.ember.visible).toBe(false);
+  expect(bolt.stump.visible).toBe(true);
 });

@@ -1,9 +1,10 @@
 import {
-  BoxGeometry, CircleGeometry, Color, ConeGeometry, Euler, Group, Mesh, MeshStandardMaterial, Quaternion, Raycaster,
+  BoxGeometry, CircleGeometry, Color, ConeGeometry, Euler, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Raycaster,
   TorusGeometry, Vector3,
 } from 'three';
 import { blink, blob, part, squirrel, woodpecker } from './residents.js';
 import { pokeDuration, pokeOffset } from '../core/poke.js';
+import { guestPhase } from '../core/guestTimeline.js';
 
 // Tamu musiman di pohon yang bisa disentuh (ruang pulau, pohon berdiri di pusat):
 //  semi  : robin di sarangnya (tiga telur biru) di garpu dahan kanan
@@ -46,6 +47,7 @@ const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 -
 export const carveProgress = l => smooth((l - 0.08) / 0.55);
 /** Pelatuk terbang pergi setelah lubang selesai. */
 const leaveOf = l => smooth((l - 0.66) / 0.12);
+const OWL_ROOST_SCALE = 1.4;
 const FRESH = new Color('#D2AE7E'), WEATHERED = new Color('#4E3524');
 
 function robin() {
@@ -91,6 +93,7 @@ function nest() {
   }
   const eggs = [[-0.03, 0.02], [0.03, 0.025], [0, -0.03]].map(([x, z]) => part(blob(0.024), C.egg, [x, 0.045, z], [0.85, 1.05, 0.85], [0.6, 0, 0.3]));
   g.add(...eggs);
+  g.userData = { eggs };
   return g;
 }
 
@@ -128,8 +131,17 @@ function owl() {
   }
   head.add(part(new ConeGeometry(0.012, 0.03, 4), C.beak, [0, -0.02, 0.095], [1, 1, 1], [Math.PI / 1.7, 0, 0]));
   body.add(head);
+  // sayap: terlipat di sisi tubuh saat bertengger, terbentang saat terbang
+  const wings = [-1, 1].map(sd => {
+    const w = new Group();
+    w.position.set(sd * 0.09, 0.16, -0.01);
+    w.add(part(blob(0.08), C.owl, [sd * 0.05, -0.04, 0], [0.55, 1.05, 0.9]));
+    w.add(part(blob(0.05), C.owlLight, [sd * 0.1, -0.06, 0.01], [0.6, 0.8, 0.7]));
+    body.add(w);
+    return w;
+  });
   g.add(body);
-  g.userData = { body, head, eyes };
+  g.userData = { body, head, eyes, wings };
   return g;
 }
 
@@ -159,6 +171,14 @@ function acorn() {
   return g;
 }
 
+const sm = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+/** Terbang melengkung dari `a` ke `b`: naik `arc` di tengah lintasan. */
+const flyPos = (a, b, u, arc) => a.clone().lerp(b, u).add(new Vector3(0, Math.sin(u * Math.PI) * arc, 0));
+const yawOf = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+/** Jari-jari batang pada ketinggian y (perkiraan dari model pohon) + jarak tubuh hewan. */
+const trunkR = y => Math.max(0.28, 0.5 - 0.055 * y) + 0.06;
+const onTrunk = (angle, y) => new Vector3(Math.sin(angle) * trunkR(y), y, Math.cos(angle) * trunkR(y));
+
 export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   const root = new Group();
   root.name = 'TreeGuests';
@@ -174,6 +194,7 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   sq.scale.setScalar(1.8);
   const dr = drey();
   dr.position.copy(SPOTS.drey);
+  dr.scale.setScalar(1.7); // cukup besar untuk menelan tupai yang masuk ke dalamnya
   const hol = hollow();
   hol.position.copy(SPOTS.hollow);
   const ow = owl();
@@ -195,7 +216,9 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   let now = 0;
   let season = null;
   let show = {};
+  let phases = {};
   let carve = 0, leave = 0;
+  const phaseOf = id => phases[id] ?? { phase: 'away', u: 0 };
 
   const anchors = {
     robin: new Vector3(), squirrel: new Vector3(), squirrelGround: new Vector3(), owl: new Vector3(),
@@ -212,7 +235,8 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   const holeQ = new Quaternion();
   const syncHole = () => {
     holeMouth.copy(hole.point).addScaledVector(hole.normal, 0.03);
-    owlBase.copy(hole.point).addScaledVector(hole.normal, -0.03).add(new Vector3(0, -0.2, 0));
+    // di dalam lubang hanya kepala yang tampak: pusat kepala tepat di mulut lubang, tubuh di dalam batang
+    owlBase.copy(hole.point).addScaledVector(hole.normal, 0.01).add(new Vector3(0, -0.24 * OWL_ROOST_SCALE - 0.02, 0));
     holeQ.setFromUnitVectors(new Vector3(0, 0, 1), hole.normal);
   };
   syncHole();
@@ -241,51 +265,253 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
     }
   }
 
+  // titik datang & pergi (ruang pulau), dipilih agar terlihat dari kamera bab masing-masing
+  const perch = SPOTS.nest.clone().add(new Vector3(0.02, 0.08, 0.05));
+  const ROBIN_FROM = perch.clone().add(new Vector3(4, 2, -2.95)); // kanan layar kamera musim semi
+  const ROBIN_TO = perch.clone().add(new Vector3(-4.2, 2.6, 3));
+  const SQ_CANOPY = SPOTS.branchSquirrel.clone().add(new Vector3(0.25, 1.05, -0.2)); // tersembunyi di daun
+  const SQ_PEEK = SPOTS.branchSquirrel.clone().add(new Vector3(0.12, 0.5, 0.05));
+  const A_BRANCH = Math.atan2(SPOTS.branchSquirrel.x, SPOTS.branchSquirrel.z);
+  const A_GROUND = Math.atan2(SPOTS.ground.x, SPOTS.ground.z);
+  const A_DREY = Math.atan2(SPOTS.drey.x, SPOTS.drey.z);
+  const angLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+  /** Kepak sayap: 0 = terlipat, 1 = terbang penuh. */
+  const flap = (wings, f, t, speed, amp) => wings.forEach((w, k) => {
+    w.rotation.z = (k ? -1 : 1) * f * (0.25 + Math.abs(Math.sin(t * speed)) * amp);
+  });
+
+  /** Robin terbang datang (melambat saat mendarat) atau pergi (makin cepat). */
+  function robinFlight(r, t) {
+    const u = rb.userData;
+    const arriving = r.phase === 'arrive';
+    const e = arriving ? 1 - (1 - r.u) ** 2 : r.u ** 2;
+    const [from, to] = arriving ? [ROBIN_FROM, perch] : [perch, ROBIN_TO];
+    const pos = flyPos(from, to, e, 0.6);
+    const next = flyPos(from, to, Math.min(1, e + 0.02), 0.6);
+    const flying = arriving ? 1 - sm((r.u - 0.85) / 0.15) : sm(r.u / 0.12);
+    rb.position.copy(pos);
+    rb.scale.setScalar(2.2);
+    rb.rotation.set(0, angLerp(-0.6, yawOf(pos, next), flying), 0);
+    u.body.rotation.set(0.35 * flying, 0, 0);
+    u.head.rotation.set(0, 0, 0);
+    u.beakLow.rotation.x = Math.PI / 2;
+    flap(u.wings, flying, t, 24, 1.1);
+  }
+
+  // ---- tupai: model duduk tegak; saat berlari tubuhnya dicondongkan sejajar arah lari (punggung ke atas
+  // permukaan), dengan gaya melompat-lompat khas tupai. Pose: { pos, fwd, up, gait, look, lean }
+  // (lean: condong tubuh — 1.25 berlari, 0.55 menggali, 0 duduk tegak).
+  const A_DOWN = -0.85; // sisi batang yang menghadap kamera musim gugur: turun di sini
+  const A_UP = -0.3;
+  const UP = new Vector3(0, 1, 0);
+  const out = a => new Vector3(Math.sin(a), 0, Math.cos(a));
+  const restFwd = yaw => new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  const lerpV = (a, b, t) => a.clone().lerp(b, t);
+  /** Berjalan di tanah dalam beberapa lompatan kecil. */
+  const bounds = (from, to, v, n, h) => lerpV(from, to, v).add(new Vector3(0, Math.abs(Math.sin(v * n * Math.PI)) * h, 0));
+
+  function squirrelPose(r) {
+    const B = SPOTS.branchSquirrel, G = SPOTS.ground;
+    const u = r.u;
+    if (r.phase === 'arrive') {
+      // turun dari dalam kanopi (kepala di bawah, tersembunyi daun), mengintip, lalu meloncat ke dahan & duduk
+      if (u < 0.4) return { pos: lerpV(SQ_CANOPY, SQ_PEEK, sm(u / 0.4)), fwd: new Vector3(0.2, -1, 0.3), up: new Vector3(0.3, 0, 1), gait: 1, lean: 1.25 };
+      const v = (u - 0.4) / 0.6;
+      const land = sm((v - 0.7) / 0.3);
+      return { pos: flyPos(SQ_PEEK, B, v, 0.18), fwd: lerpV(new Vector3(0.2, -1, 0.3), restFwd(2.2), sm(v * 1.3)), up: UP, gait: 0, lean: 1.25 * (1 - land) };
+    }
+    if (r.phase === 'drop') {
+      const J = onTrunk(A_BRANCH, 2.9), T = onTrunk(A_DOWN, 0.32);
+      if (u < 0.1) return { pos: B.clone(), fwd: lerpV(restFwd(2.2), J.clone().sub(B).setY(0), sm(u / 0.1)), up: UP, gait: 0, lean: 1.25 * sm(u / 0.1) };
+      if (u < 0.2) { const v = (u - 0.1) / 0.1; return { pos: lerpV(B, J, v), fwd: J.clone().sub(B).setY(0), up: UP, gait: 1, lean: 1.25 }; }
+      if (u < 0.75) {
+        // menuruni batang kepala di bawah; berhenti sejenak di tengah untuk melihat sekeliling
+        const raw = (u - 0.2) / 0.55;
+        const v = raw < 0.45 ? raw : raw < 0.58 ? 0.45 : 0.45 + (raw - 0.58) * (0.55 / 0.42);
+        const ang = angLerp(A_BRANCH, A_DOWN, sm(v / 0.45));
+        const y = 2.9 - 2.58 * v;
+        const next = onTrunk(angLerp(A_BRANCH, A_DOWN, sm(Math.min(1, (v + 0.02) / 0.45))), y - 0.05);
+        const pos = onTrunk(ang, y);
+        const paused = raw >= 0.45 && raw < 0.58;
+        return { pos, fwd: next.sub(pos), up: out(ang), gait: paused ? 0 : 1, look: paused ? Math.sin(((raw - 0.45) / 0.13) * Math.PI * 2) * 0.8 : 0, lean: 1.25 };
+      }
+      // tiga lompatan kecil dari kaki batang ke tempat menggali, lalu duduk menggali
+      const v = (u - 0.75) / 0.25;
+      const pos = bounds(T.clone().addScaledVector(out(A_DOWN), 0.1).setY(G.y), G, sm(v), 3, 0.1);
+      const settle = sm((v - 0.8) / 0.2);
+      return { pos, fwd: lerpV(G.clone().sub(T).setY(0).normalize(), restFwd(0.6), settle), up: UP, gait: v < 0.85 ? 1 : 0, lean: 1.25 - 0.7 * settle };
+    }
+    // pergi: berhenti menggali, melompat ke kaki batang, memanjat memutar, berlari di dahan masuk ke drey
+    const T0 = onTrunk(A_UP, 0.15), top = onTrunk(A_DREY, 3.25);
+    if (u < 0.08) return { pos: G.clone(), fwd: lerpV(restFwd(0.6), T0.clone().sub(G).setY(0), sm(u / 0.08)), up: UP, gait: 0, lean: 0.55 + 0.7 * sm(u / 0.08) };
+    if (u < 0.3) {
+      const v = (u - 0.08) / 0.22;
+      const foot = T0.clone().addScaledVector(out(A_UP), 0.12).setY(G.y);
+      return { pos: bounds(G, foot, v, 3, 0.1), fwd: foot.clone().sub(G).setY(0), up: UP, gait: 1, lean: 1.25 };
+    }
+    if (u < 0.78) {
+      const v = (u - 0.3) / 0.48;
+      const ang = angLerp(A_UP, A_DREY, sm(v));
+      const pos = onTrunk(ang, 0.15 + 3.1 * v);
+      const next = onTrunk(angLerp(A_UP, A_DREY, sm(Math.min(1, v + 0.02))), 0.15 + 3.1 * (v + 0.02));
+      return { pos, fwd: next.sub(pos), up: out(ang), gait: 1, lean: 1.25 };
+    }
+    const v = (u - 0.78) / 0.22;
+    return { pos: lerpV(top, SPOTS.drey, sm(v)), fwd: SPOTS.drey.clone().sub(top), up: UP, gait: 1, lean: 1.25 };
+  }
+  const basis = new Matrix4();
+  /** Arahkan objek: +z lokal ke `fwd`, +y lokal menjauhi permukaan `up`. */
+  function orient(obj, fwd, up) {
+    const z = fwd.clone().normalize();
+    const x = new Vector3().crossVectors(up, z);
+    if (x.lengthSq() < 1e-8) x.set(1, 0, 0);
+    x.normalize();
+    const y = new Vector3().crossVectors(z, x);
+    obj.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
+  }
+
+  /** Tubuh burung hantu (bukan kepala) tampak? Di dalam lubang hanya kepalanya yang mengintip. */
+  const owlBody = on => ow.userData.body.children.forEach(c => { if (c !== ow.userData.head) c.visible = on; });
+  const bez = (p0, p1, p2, p3, v) => {
+    const w = 1 - v;
+    return p0.clone().multiplyScalar(w * w * w).addScaledVector(p1, 3 * w * w * v).addScaledVector(p2, 3 * w * v * v).addScaledVector(p3, v * v * v);
+  };
+
+  /**
+   * Burung hantu datang: menukik dari jauh, meluncur tanpa suara, berbelok naik di depan batang, mengerem dengan
+   * sayap terbentang, lalu menyusup ke lubang hingga hanya kepalanya yang tampak. Pergi: keluar lalu terbang.
+   */
+  function owlFlight(r, t) {
+    const u = ow.userData;
+    const n = hole.normal;
+    const roostYaw = Math.atan2(n.x, n.z);
+    const mouth = hole.point.clone().addScaledVector(n, 0.5).add(new Vector3(0, -0.25, 0));
+    const to = hole.point.clone().add(new Vector3(-5, 3.2, -2.5));
+    let pos, next, flying, flare = 0, glide = 0, scale = 1.6, body = true;
+    if (r.phase === 'arrive') {
+      const P0 = hole.point.clone().add(new Vector3(-4.6, 3.4, 4.2));
+      const P1 = P0.clone().add(new Vector3(2.4, -2.6, 0.2));
+      const P2 = mouth.clone().addScaledVector(n, 1.4).add(new Vector3(0.9, -0.5, 0));
+      if (r.u < 0.82) {
+        const v = r.u / 0.82;
+        const e = 1 - (1 - v) ** 1.8; // melambat menjelang batang
+        pos = bez(P0, P1, P2, mouth, e);
+        next = bez(P0, P1, P2, mouth, Math.min(1, e + 0.015));
+        flying = 1;
+        glide = v > 0.25 && v < 0.65 ? 1 : 0; // meluncur di tengah lintasan
+        flare = sm((v - 0.72) / 0.28); // mengerem: tubuh tegak, sayap terbentang lebar
+      } else {
+        const v = (r.u - 0.82) / 0.18;
+        pos = lerpV(mouth, owlBase, sm(v)).add(new Vector3(0, Math.sin(v * Math.PI) * 0.08, 0));
+        next = owlBase;
+        flying = 1 - sm(v * 1.6);
+        scale = 1.6 + (OWL_ROOST_SCALE - 1.6) * sm(v);
+        body = v < 0.7; // tubuh lenyap ke dalam batang, kepala tertinggal di mulut lubang
+      }
+    } else if (r.u < 0.2) {
+      const v = r.u / 0.2;
+      pos = lerpV(owlBase, mouth, sm(v)).add(new Vector3(0, Math.sin(v * Math.PI) * 0.1, 0));
+      next = mouth; flying = sm(v); scale = OWL_ROOST_SCALE + (1.6 - OWL_ROOST_SCALE) * sm(v);
+      body = v > 0.15;
+    } else {
+      const e = ((r.u - 0.2) / 0.8) ** 2;
+      pos = flyPos(mouth, to, e, 0.8); next = flyPos(mouth, to, Math.min(1, e + 0.02), 0.8); flying = 1;
+    }
+    ow.position.copy(pos);
+    ow.scale.setScalar(scale);
+    owlBody(body);
+    const travel = pos.distanceToSquared(next) > 1e-8 ? yawOf(pos, next) : roostYaw;
+    const yaw = angLerp(roostYaw, travel, flying * (1 - flare * 0.8));
+    // miring ke arah belokan saat meluncur
+    const ahead = next.clone().sub(pos);
+    const bank = flying * (1 - flare) * Math.max(-0.5, Math.min(0.5, ahead.x * Math.cos(yaw) - ahead.z * Math.sin(yaw))) * 6;
+    ow.rotation.order = 'YXZ';
+    ow.rotation.set(0, yaw, bank);
+    u.body.rotation.set(0.6 * flying * (1 - flare) - 0.35 * flare, 0, 0);
+    u.head.rotation.set(-0.3 * flying * (1 - flare) + 0.3 * flare, 0, 0);
+    u.eyes.forEach(e => { e.scale.y = 1; });
+    if (glide && flare === 0) u.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * 1.25 * flying; });
+    else flap(u.wings, flying, t, flare > 0 ? 8 : 13, flare > 0 ? 1.6 : 1.3);
+  }
+
   function place(t, live) {
     const vis = id => show[id] ?? 0;
     // --- robin: menoleh, mengibas ekor, sesekali berkicau
-    if (vis('robin') > 0) {
+    const rp = phaseOf('robin');
+    if (vis('robin') > 0 && rp.phase !== 'here') robinFlight(rp, t);
+    else if (vis('robin') > 0) {
       const u = rb.userData;
       const turn = live ? Math.sin(t * 0.9) * 0.6 + (Math.sin(t * 2.7) > 0.85 ? 0.5 : 0) : 0.3;
+      u.body.rotation.x = 0;
       u.head.rotation.set(live ? Math.sin(t * 1.7) * 0.1 : 0, turn, 0);
       u.tail.rotation.x = -2.1 + (live ? Math.max(0, Math.sin(t * 3.1)) ** 8 * 0.4 : 0);
       const sing = singing('robin', t);
       u.beakLow.rotation.x = Math.PI / 2 + (sing > 0 ? Math.abs(Math.sin(t * 28)) * 0.45 * sing : 0);
       u.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * (sing > 0 ? Math.abs(Math.sin(t * 22)) * 0.6 * sing : 0); });
       u.eyes.forEach(e => { e.scale.y = Math.max(0.1, 1 - blink(t, 4)); });
-      rb.rotation.y = -0.6;
-      applyPoke('robin', rb, SPOTS.nest.clone().add(new Vector3(0.02, 0.08, 0.05)), 2.2);
+      rb.rotation.set(0, -0.6, 0);
+      applyPoke('robin', rb, perch, 2.2);
     }
 
-    // --- tupai: di dahan (musim panas) atau di kaki pohon mengubur biji (musim gugur)
+    // --- tupai: di dahan (musim panas) atau di kaki pohon mengubur biji (musim gugur); berpindah di antaranya
+    const sp = phaseOf('squirrel');
+    const autumn = season === 'gugur';
     if (vis('squirrel') > 0) {
       const u = sq.userData;
-      const autumn = season === 'gugur';
-      const base = autumn ? SPOTS.ground.clone() : SPOTS.branchSquirrel.clone();
-      // gugur: menggali (tubuh menunduk, kaki depan bergantian); panas: duduk, menggerogoti, waspada
-      const dig = autumn && live ? Math.max(0, Math.sin(t * 9)) : 0;
-      u.body.rotation.x = autumn ? 0.55 + dig * 0.15 : (live ? Math.sin(t * 0.7) * 0.05 : 0);
-      u.head.rotation.set(autumn ? 0.3 : 0, live ? Math.sin(t * 0.5) * 0.7 : 0.4, 0);
-      u.paws.rotation.x = autumn ? -0.6 + dig * 0.5 : (live ? Math.sin(t * 6) * 0.15 : 0);
-      u.nut.visible = !autumn;
       u.tail.forEach((s, k) => { s.rotation.x = (live ? Math.sin(t * 2.2 - k * 0.6) * 0.18 : 0) + (k === 0 ? -0.6 : 0.25); });
       u.eyes.forEach(e => { e.scale.y = Math.max(0.1, 1 - blink(t, 7)); });
-      sq.rotation.set(0, autumn ? 0.6 : 2.2, 0);
-      applyPoke('squirrel', sq, base, 1.8);
-      acorns.forEach((a, k) => { a.visible = autumn; a.position.y = SPOTS.ground.y - (live ? (Math.sin(t * 0.3 + k) > 0.7 ? 0.02 : 0) : 0); });
-    } else acorns.forEach(a => { a.visible = false; });
+      sq.rotation.order = 'YXZ';
+      if (sp.phase !== 'here') {
+        const m = squirrelPose(sp);
+        // lompatan berlari: tubuh memanjang-memendek, naik-turun dari permukaan
+        const g = live ? m.gait : 0;
+        const stride = Math.sin(t * 15);
+        sq.position.copy(m.pos).addScaledVector(m.up, (0.02 + Math.abs(stride) * 0.035) * g);
+        sq.scale.setScalar(1.8);
+        orient(sq, m.fwd, m.up);
+        const lean = m.lean;
+        u.body.rotation.set(lean + stride * 0.12 * g, 0, 0);
+        // kepala tetap memandang ke depan saat tubuh condong
+        const headX = lean >= 0.55 ? 0.3 + (-0.85 - 0.3) * Math.min(1, (lean - 0.55) / 0.7) : (lean / 0.55) * (autumn ? 0.3 : 0);
+        u.head.rotation.set(headX, m.look ?? 0, 0);
+        u.paws.rotation.x = g ? Math.sin(t * 15) * 0.6 : -0.3;
+        // ekor rata ke belakang mengikuti tubuh saat berlari
+        u.tail.forEach((sg, k) => { sg.rotation.x = k === 0 ? -0.15 + stride * 0.1 * g : 0.12 + Math.sin(t * 6 - k) * 0.06 * g; });
+        u.nut.visible = !autumn;
+      } else {
+        const base = autumn ? SPOTS.ground.clone() : SPOTS.branchSquirrel.clone();
+        // gugur: menggali (tubuh menunduk, kaki depan bergantian); panas: duduk, menggerogoti, waspada
+        const dig = autumn && live ? Math.max(0, Math.sin(t * 9)) : 0;
+        u.body.rotation.set(autumn ? 0.55 + dig * 0.15 : (live ? Math.sin(t * 0.7) * 0.05 : 0), 0, 0);
+        u.head.rotation.set(autumn ? 0.3 : 0, live ? Math.sin(t * 0.5) * 0.7 : 0.4, 0);
+        u.paws.rotation.x = autumn ? -0.6 + dig * 0.5 : (live ? Math.sin(t * 6) * 0.15 : 0);
+        u.nut.visible = !autumn;
+        sq.rotation.set(0, autumn ? 0.6 : 2.2, 0);
+        applyPoke('squirrel', sq, base, 1.8);
+      }
+    }
+    const acornsOut = autumn && (sp.phase === 'here' || sp.phase === 'leave');
+    acorns.forEach((a, k) => { a.visible = acornsOut; a.position.y = SPOTS.ground.y - (live ? (Math.sin(t * 0.3 + k) > 0.7 ? 0.02 : 0) : 0); });
 
     // --- burung hantu: mengantuk, sesekali membuka mata lebar; disentuh → memutar kepala & berkedip
-    if (vis('owl') > 0) {
+    const op = phaseOf('owl');
+    if (vis('owl') > 0 && op.phase !== 'here') owlFlight(op, t);
+    else if (vis('owl') > 0) {
       const u = ow.userData;
       const age = now - (pokes.owl ?? -99);
       const poked = age > 0 && age < pokeDuration('owl');
       const swivel = poked ? Math.sin((age / pokeDuration('owl')) * Math.PI) * 2.2 : (live ? Math.sin(t * 0.25) * 0.35 : 0);
+      u.body.rotation.x = 0;
       u.head.rotation.set(0, swivel, live ? Math.sin(t * 0.6) * 0.08 : 0);
       const sleepy = poked ? 0 : 0.55 + (live ? 0.35 * Math.max(0, Math.sin(t * 0.4)) : 0);
       const lid = Math.max(sleepy, live ? blink(t, 11) : 0);
       u.eyes.forEach(e => { e.scale.y = Math.max(0.08, 1 - lid); });
-      applyPoke('owl', ow, owlBase, 1.6);
+      flap(u.wings, 0, t, 0, 0);
+      owlBody(false);
+      ow.rotation.order = 'YXZ';
+      ow.rotation.set(0, Math.atan2(hole.normal.x, hole.normal.z), 0);
+      applyPoke('owl', ow, owlBase, OWL_ROOST_SCALE);
     }
 
     if (vis('woodpecker') > 0) placeWoodpecker(t, live);
@@ -295,6 +521,25 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
   /** Pelatuk: memahat dalam semburan patukan cepat, berhenti menoleh, lalu terbang pergi saat selesai. */
   function placeWoodpecker(t, live) {
     const u = wp.userData;
+    const wph = phaseOf('woodpecker');
+    if (wph.phase === 'arrive') {
+      // datang terbang dari jauh, melambat, lalu mencengkeram kulit batang
+      const from = wpBase.clone().add(new Vector3(2.2, 2.2, 4.5));
+      const e = 1 - (1 - wph.u) ** 2;
+      const pos = flyPos(from, wpBase, e, 0.5);
+      const next = flyPos(from, wpBase, Math.min(1, e + 0.02), 0.5);
+      const flying = 1 - sm((wph.u - 0.8) / 0.2);
+      wp.position.copy(pos);
+      wp.scale.setScalar(1.7);
+      wp.rotation.order = 'YXZ';
+      wp.rotation.set(flying * (Math.PI / 2 - 0.25), angLerp(wpYaw, yawOf(pos, next), flying), 0);
+      u.body.rotation.set(0.06, 0, 0);
+      u.head.rotation.set(0, 0, 0);
+      flap(u.wings, flying, t, 30, 1.1);
+      chipG.visible = false;
+      return;
+    }
+    wp.rotation.order = 'YXZ';
     const age = now - (pokes.woodpecker ?? -99);
     const poked = age > 0 && age < 1.4;
     const phase = t % 2.6;
@@ -305,8 +550,8 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
     u.eyes.forEach(e => { e.scale.y = Math.max(0.1, 1 - blink(t, 5)); });
     u.wings.forEach((w, k) => { w.rotation.z = leave > 0 ? (k ? -1 : 1) * Math.abs(Math.sin(t * 30)) * 1.2 : 0; });
     // terbang: menjauh dari batang, naik, lalu mengecil hingga hilang dari pandangan
-    const away = wpBase.clone().add(new Vector3(0.9 * leave, 1.4 * leave * leave, 1.2 * leave));
-    applyPoke('woodpecker', wp, away, 1.7 * (1 - 0.6 * leave));
+    const away = wpBase.clone().add(new Vector3(3.2 * leave * leave, 2.6 * leave * leave, 4 * leave * leave));
+    applyPoke('woodpecker', wp, away, 1.7 * (1 - 0.5 * leave));
     wp.rotation.set(0, wpYaw + leave * 2.2, 0);
 
     // serpih kayu: terlontar dari mulut lubang dan jatuh, hanya saat sedang mematuk
@@ -343,7 +588,7 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
     objects: guests,
     hollow: hol,
     /** @returns id tamu yang sedang terlihat dan bisa disentuh */
-    visibleIds: () => Object.keys(guests).filter(id => (show[id] ?? 0) > 0.5),
+    visibleIds: () => Object.keys(guests).filter(id => (show[id] ?? 0) > 0.5 && phaseOf(id).phase === 'here'),
     poke(id) {
       if (!(id in guests)) return false;
       // reaksi (kicau, putar kepala, patukan) harus selesai dulu sebelum bisa disentuh lagi
@@ -356,20 +601,25 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
       season = id;
       const standing = state.treeVisible && (state.fallAngle ?? 0) === 0 && state.growth >= 1;
       if (standing && trunk && !fitted) fitToTrunk();
-      show = Object.fromEntries(Object.entries(SEASON).map(([k, list]) => [k, standing && list.includes(id) ? 1 : 0]));
-      nestG.visible = show.robin > 0;
+      const l = state.chapter.local;
+      phases = Object.fromEntries(['robin', 'squirrel', 'woodpecker', 'owl']
+        .map(k => [k, standing ? guestPhase(k, id, l) : { phase: 'away', u: 0 }]));
+      show = Object.fromEntries(Object.keys(phases).map(k => [k, phases[k].phase === 'away' ? 0 : 1]));
+      show.drey = standing && SEASON.drey.includes(id) ? 1 : 0;
+      // sarang tetap di dahan setelah robin pergi (telurnya sudah menetas)
+      nestG.visible = standing && ['semi', 'panas', 'gugur', 'dingin'].includes(id);
+      nestG.userData.eggs.forEach(e => { e.visible = id === 'semi'; });
       rb.visible = show.robin > 0;
-      sq.visible = show.squirrel > 0;
+      // tupai yang sudah masuk ke dalam drey tertutup sepenuhnya, lalu disembunyikan
+      sq.visible = show.squirrel > 0 && !(phases.squirrel.phase === 'leave' && phases.squirrel.u > 0.96);
       dr.visible = show.drey > 0;
       dr.userData.snow.visible = id === 'dingin';
       ow.visible = show.owl > 0;
 
       // pelatuk & lubang: dipahat selama musim gugur, bertahan sesudahnya, ikut rebah bersama pohon
-      const l = state.chapter.local;
       carve = id === 'gugur' ? carveProgress(l) : HOLLOW_FROM.includes(id) ? 1 : 0;
       leave = id === 'gugur' ? leaveOf(l) : 0;
-      if (show.woodpecker) show.woodpecker = 1 - leave;
-      wp.visible = show.woodpecker > 0.02;
+      wp.visible = show.woodpecker > 0;
       const onTree = state.treeVisible && state.growth >= 1;
       hol.visible = onTree && carve > 0.01;
       // pohon rebah memutar sumbu z di pangkalnya: lubang ikut berputar
