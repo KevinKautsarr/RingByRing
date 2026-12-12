@@ -1,14 +1,16 @@
 import {
-  Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial,
 } from 'three';
 import { mulberry32 } from '../core/scatter.js';
 
 // Kepulauan di kejauhan (seperti gambar acuan): puluhan pulau melayang berbagai ukuran di segala arah,
-// atas berumput, bawah batu meruncing; sebagian berpohon, berpuncak batu, atau berair terjun.
+// atas berumput, bawah batu meruncing; sebagian berhutan, berpuncak batu, atau berupa tiang batu.
 // Makin jauh makin larut dalam kabut langit — hanya bayang-bayang samar.
 
 const GREEN = new Color('#5E9440'), ROCK = new Color('#6E655C'), TREE = new Color('#2F5A2E');
-const COUNT = 20;
+// sedikit tapi beragam: hutan lebat, rumpun pohon, tiang batu tinggi, berpuncak, padang
+const KINDS = ['forest', 'grove', 'pillar', 'forest', 'peak', 'grove', 'pillar', 'meadow', 'forest', 'grove', 'peak', 'pillar'];
+const BIG = new Set([0, 1, 4, 8]);
 
 /** Geser titik-titik keliling secara acak agar tepinya tidak licin seperti silinder. */
 function jag(geo, rand, amount, skipBelowY = -Infinity) {
@@ -26,7 +28,7 @@ function jag(geo, rand, amount, skipBelowY = -Infinity) {
   return geo;
 }
 
-function island(rand, size, waterMat) {
+function island(rand, size, kind) {
   const g = new Group();
   const mats = {
     top: new MeshStandardMaterial({ roughness: 1, flatShading: true, fog: false }),
@@ -37,42 +39,31 @@ function island(rand, size, waterMat) {
   const top = new Mesh(jag(new CylinderGeometry(size, size * 0.94, lip, 9, 1), rand, 0.22), mats.top);
   top.name = 'Top';
   g.add(top);
-  const depth = size * (1.3 + rand() * 1.1);
-  const rockGeo = jag(new CylinderGeometry(size * 0.95, size * 0.05, depth, 8, 3), rand, 0.35, -depth / 2 + 0.01)
+  // tiang: batu tinggi yang hampir tegak (seperti acuan); lainnya meruncing ke bawah
+  const pillar = kind === 'pillar';
+  const depth = size * (pillar ? 3.2 + rand() * 1.4 : 1.3 + rand() * 1.1);
+  const rockGeo = jag(new CylinderGeometry(size * 0.95, size * (pillar ? 0.35 : 0.05), depth, 8, pillar ? 5 : 3), rand, 0.35, -depth / 2 + 0.01)
     .translate((rand() - 0.5) * size * 0.3, -lip / 2 - depth / 2, (rand() - 0.5) * size * 0.3);
   const rock = new Mesh(rockGeo, mats.rock);
   rock.name = 'Rock';
   g.add(rock);
-  // pohon-pohon kecil di atas
-  const trees = rand() < 0.65 ? 2 + Math.floor(rand() * 6) : 0;
+  const trees = { forest: 9 + Math.floor(rand() * 8), grove: 3 + Math.floor(rand() * 4), pillar: 2 + Math.floor(rand() * 3), peak: 1 + Math.floor(rand() * 3), meadow: Math.floor(rand() * 2) }[kind];
   for (let i = 0; i < trees; i++) {
-    const h = size * (0.25 + rand() * 0.25);
+    const h = size * (0.22 + rand() * 0.28);
     const t = new Mesh(new ConeGeometry(h * 0.35, h, 5).translate(0, h / 2 + lip / 2, 0), mats.tree);
-    const a = rand() * Math.PI * 2, r = size * (0.2 + rand() * 0.6);
+    const a = rand() * Math.PI * 2, r = size * Math.sqrt(rand()) * 0.8;
     t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     t.name = 'Tree';
     g.add(t);
   }
-  // puncak batu
-  if (rand() < 0.35) {
-    const h = size * (0.6 + rand() * 0.8);
-    const pk = new Mesh(jag(new ConeGeometry(size * 0.4, h, 6, 2).translate(0, h / 2 + lip / 2, 0), rand, 0.3), mats.rock);
-    pk.position.set((rand() - 0.5) * size * 0.6, 0, (rand() - 0.5) * size * 0.6);
+  if (kind === 'peak') {
+    const h = size * (0.8 + rand() * 0.8);
+    const pk = new Mesh(jag(new ConeGeometry(size * 0.45, h, 6, 2).translate(0, h / 2 + lip / 2, 0), rand, 0.3), mats.rock);
+    pk.position.set((rand() - 0.5) * size * 0.5, 0, (rand() - 0.5) * size * 0.5);
     pk.name = 'Peak';
     g.add(pk);
   }
-  // air terjun yang jatuh dari tepi lalu memudar
-  if (size > 1 && rand() < 0.5) {
-    const len = size * (3 + rand() * 3);
-    const w = new Mesh(new PlaneGeometry(size * 0.14, len).translate(0, -len / 2, 0), waterMat);
-    const a = rand() * Math.PI * 2;
-    w.position.set(Math.cos(a) * size * 0.97, lip / 2, Math.sin(a) * size * 0.97);
-    w.rotation.y = -a + Math.PI / 2;
-    w.name = 'Waterfall';
-    g.add(w);
-  }
-  g.traverse(o => { if (o.isMesh) o.matrixAutoUpdate = true; });
-  g.userData = { size, mats };
+  g.userData = { size, mats, kind };
   return g;
 }
 
@@ -81,21 +72,20 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
   const group = new Group();
   group.name = 'Archipelago';
   parent.add(group);
-  const waterMat = new MeshBasicMaterial({ color: '#E6F0F6', transparent: true, opacity: 0.45, fog: false, side: DoubleSide, depthWrite: false });
   const islands = [];
-  for (let i = 0; i < COUNT; i++) {
-    const big = i % 5 === 0;
-    const size = big ? 2.2 + rand() * 1.2 : 0.45 + rand() * 1.15;
-    const a = (i / COUNT) * Math.PI * 2 + (rand() - 0.5) * 0.25;
-    const r = big ? 34 + rand() * 18 : 22 + rand() * 34;
-    const isl = island(rand, size, waterMat);
+  KINDS.forEach((kind, i) => {
+    const big = BIG.has(i);
+    const size = big ? 2.2 + rand() * 1.3 : kind === 'pillar' ? 0.7 + rand() * 0.6 : 0.5 + rand() * 1.0;
+    const a = (i / KINDS.length) * Math.PI * 2 + (rand() - 0.5) * 0.3;
+    const r = big ? 34 + rand() * 18 : 22 + rand() * 32;
+    const isl = island(rand, size, kind);
     isl.position.set(Math.cos(a) * r, big ? -4.5 + rand() * 3.5 : -6 + rand() * 8, Math.sin(a) * r); // kebanyakan di bawah mata: puncak hijaunya terlihat
     isl.rotation.y = rand() * Math.PI * 2;
     isl.userData.haze = 0.3 + 0.35 * Math.min(1, Math.max(0, (r - 18) / 44));
     isl.name = `SkyIsland_${String(i).padStart(2, '0')}`;
     group.add(isl);
     islands.push(isl);
-  }
+  });
   const sky = new Color(), c = new Color();
   return {
     group,
@@ -114,7 +104,6 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
         tint(mats.tree, TREE, 0.6);
         tint(mats.rock, ROCK, 0.85);
       }
-      waterMat.color.copy(c.set('#E6F0F6').lerp(sky, 0.3));
     },
   };
 }

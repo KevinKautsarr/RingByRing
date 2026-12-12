@@ -1,10 +1,11 @@
 import { createWorm } from './worm.js';
 import { createArchipelago } from './archipelago.js';
+import { createLowlands } from './lowlands.js';
 import { cloudGeometry } from './cloudShape.js';
 import { bushGeometry } from './grassClumps.js';
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, SphereGeometry,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh,
+  MeshStandardMaterial, Object3D,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -229,14 +230,9 @@ export function createEnvironment(scene, { environment }, motion) {
   if (glbWorm) glbWorm.visible = false;
   const worm = createWorm(environment, motion);
 
-  // --- lautan awan di bawah pulau (pudar oleh fog)
-  const seaMat = new MeshBasicMaterial({ color: '#ffffff', fog: true });
-  // puncak sebuah dunia kecil yang bulat: permukaannya melengkung menjauh, jadi garis cakrawala ikut melengkung
-  const WORLD_R = 70;
-  const sea = new Mesh(new SphereGeometry(WORLD_R, 128, 48, 0, Math.PI * 2, 0, Math.PI / 2), seaMat);
-  sea.position.y = -6 - WORLD_R;
-  sea.name = 'CloudSea';
-  scene.add(sea);
+  // --- daratan jauh di bawah: dunia bulat berhutan, bergunung, bersungai (siluet berkabut); cakrawala melengkung
+  const lowlands = createLowlands(scene);
+  const sea = lowlands.ground;
 
   const tmp = new Color();
   const hsl = { h: 0, s: 0, l: 0 };
@@ -245,6 +241,7 @@ export function createEnvironment(scene, { environment }, motion) {
   return {
     groups: { grass, flowers, pebbles, sea, litter },
     archipelago,
+    lowlands,
     worm,
     flowerCenters: centers.map(c => ({ x: c.x, z: c.z })),
     apply(state) {
@@ -271,7 +268,7 @@ export function createEnvironment(scene, { environment }, motion) {
       }
       const cloudColor = lerpHex(lerpHex(palette.skyBottom, '#ffffff', 0.1), STORM_CLOUD, state.sunMoonMix);
       for (const c of clouds) c.o.material?.color?.set(cloudColor);
-      seaMat.color.set(lerpHex(palette.skyBottom, '#ffffff', 0.15));
+      lowlands.apply(state);
       for (const o of underground) o.visible = state.undergroundDetail > 0.01;
       worm.root.visible = state.undergroundDetail > 0.01;
       wind = state.atmosphere.wind;
