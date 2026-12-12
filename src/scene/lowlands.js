@@ -1,6 +1,6 @@
 import {
   CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, SRGBColorSpace,
+  MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SphereGeometry, SRGBColorSpace,
 } from 'three';
 import { mulberry32 } from '../core/scatter.js';
 import { cloudGeometry } from './cloudShape.js';
@@ -13,17 +13,17 @@ import { cloudGeometry } from './cloudShape.js';
  * Kabut khusus kejauhan: lebih tipis (jarak diskalakan) dan tidak pernah menutup penuh,
  * jadi daratan, gunung & tiang tetap terbaca sebagai siluet sampai ke cakrawala.
  */
-export function farFog(mat, scale = 0.3, max = 0.85) {
+export function farFog(mat, scale = 0.3, max = 0.85, min = 0.3) {
   mat.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <fog_fragment>',
       `#ifdef USE_FOG
-        float fogFactor = smoothstep( fogNear, fogFar, vFogDepth * ${scale.toFixed(3)} ) * ${max.toFixed(3)};
+        float fogFactor = mix( ${min.toFixed(3)}, ${max.toFixed(3)}, smoothstep( fogNear, fogFar, vFogDepth * ${scale.toFixed(3)} ) );
         gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => `farFog${scale}${max}`;
+  mat.customProgramCacheKey = () => `farFog${scale}${max}${min}`;
   return mat;
 }
 
@@ -125,7 +125,27 @@ function riverTexture() {
   return toTexture(c);
 }
 
-export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } = {}) {
+/** Tekstur tirai hujan/salju: garis-garis tipis (hujan) atau bintik lembut (salju), berulang. */
+function veilTexture(kind) {
+  const cv = canvas2d(256);
+  if (!cv) return null;
+  const { c, g } = cv;
+  const rand = mulberry32(kind === 'rain' ? 9 : 10);
+  g.clearRect(0, 0, 256, 256);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < (kind === 'rain' ? 260 : 180); i++) {
+    g.globalAlpha = 0.25 + rand() * 0.5;
+    const x = rand() * 256, y = rand() * 256;
+    if (kind === 'rain') g.fillRect(x, y, 1, 10 + rand() * 18);
+    else { g.beginPath(); g.arc(x, y, 1 + rand() * 1.6, 0, Math.PI * 2); g.fill(); }
+  }
+  const tex = new CanvasTexture(c);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.repeat.set(4, 3);
+  return tex;
+}
+
+export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } = {}) {
   const rand = mulberry32(seed);
   const group = new Group();
   group.name = 'LowlandsWorld';
@@ -133,12 +153,13 @@ export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } =
   const surfaceY = r => top - radius + Math.sqrt(Math.max(0, radius * radius - r * r));
 
   // ---- permukaan bola: tekstur dipetakan datar dari atas (x, z) supaya sungai tidak meregang di kutub
-  const geo = new SphereGeometry(radius, 160, 60, 0, Math.PI * 2, 0, Math.PI / 2);
+  const geo = new SphereGeometry(radius, 200, 40, 0, Math.PI * 2, 0, Math.PI / 4);
   const pos = geo.attributes.position, uv = [];
-  const span = 120; // tekstur menutup bagian yang terlihat; di luarnya sudah larut kabut
+  const span = 90; // tekstur menutup bagian yang terlihat; di luarnya sudah larut kabut
   for (let i = 0; i < pos.count; i++) uv.push(0.5 + pos.getX(i) / (2 * span), 0.5 - pos.getZ(i) / (2 * span));
   geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   const groundMat = farFog(new MeshBasicMaterial({ color: '#ffffff', map: forestTexture(seed), fog: true }), 0.2, 0.88);
+  if (groundMat.map) groundMat.map.wrapS = groundMat.map.wrapT = RepeatWrapping; // corak hutan berulang sampai cakrawala
   const ground = new Mesh(geo, groundMat);
   ground.name = 'Lowlands';
   ground.position.y = top - radius;
@@ -176,14 +197,14 @@ export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } =
     for (let i = 0; i < peaks; i++) {
       const a = a0 + (i - peaks / 2) * 0.09 + (rand() - 0.5) * 0.04;
       const r = 70 + rand() * 50;
-      const h = 14 + rand() * 24, w = h * (0.65 + rand() * 0.4);
+      const h = 8 + rand() * 10, w = h * (0.8 + rand() * 0.5);
       const m = new Group();
       const rock = new Mesh(cone(w, h, 7, 0.35), mountMat);
       rock.name = 'Rock';
       const forest = new Mesh(cone(w * 1.08, h * 0.5, 9, 0.25), forestMat);
       forest.name = 'Forest';
       m.add(rock, forest);
-      if (h > 26) {
+      if (h > 14) {
         const snow = new Mesh(cone(w * 0.3, h * 0.3, 7, 0.2).translate(0, h * 0.7 + 0.05, 0), snowMat);
         snow.name = 'Snow';
         m.add(snow);
@@ -201,7 +222,7 @@ export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } =
   const pillars = [];
   for (let i = 0; i < 9; i++) {
     const a = rand() * Math.PI * 2, r = 20 + rand() * 60;
-    const width = 1.6 + rand() * 2.6, height = width * (2.2 + rand() * 2.2);
+    const width = 0.9 + rand() * 1.4, height = width * (2.2 + rand() * 1.8);
     const pl = new Group();
     const col = new CylinderGeometry(width * 0.75, width, height, 7, 4);
     const p = col.attributes.position;
@@ -228,11 +249,34 @@ export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } =
     clouds.push(cl);
   }
 
+  // ---- tirai hujan / salju di kejauhan: cuaca dunia mengikuti cuaca pulau utama
+  const veilTex = { rain: veilTexture('rain'), snow: veilTexture('snow') };
+  const veils = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rand() * 0.4, r = 25 + rand() * 60;
+    const rad = 6 + rand() * 8, h = 45;
+    const mat = farFog(new MeshBasicMaterial({
+      color: '#DDE3EA', transparent: true, opacity: 0, depthWrite: false, side: 2, fog: true, map: veilTex.rain,
+    }), 0.2, 0.7, 0.1);
+    const v = new Mesh(new CylinderGeometry(rad, rad * 1.1, h, 16, 1, true), mat);
+    v.position.set(Math.cos(a) * r, surfaceY(r) + h / 2 - 2, Math.sin(a) * r);
+    v.visible = false;
+    v.name = 'WeatherVeil';
+    group.add(v);
+    veils.push(v);
+  }
+  let veilKind = 'none';
+
   const c = new Color(), sky = new Color(), snow = new Color('#EEF2F4'), leaf = new Color();
   const tint = (m, base, haze, s) => m.color.copy(c.set(base).lerp(sky, haze).lerp(snow, s));
   return {
-    group, ground, rivers, mountains, pillars, clouds,
+    group, ground, rivers, mountains, pillars, clouds, veils,
     /** Dunia bawah mengikuti musim pulau: warna hutan = warna dedaunan, salju di musim dingin. */
+    /** Tirai cuaca bergerak: hujan turun cepat, salju melayang pelan. */
+    update(t) {
+      const tex = veilTex[veilKind];
+      if (tex) tex.offset.y = veilKind === 'rain' ? t * 1.6 : t * 0.12;
+    },
     apply(state) {
       const { palette } = state;
       sky.set(palette.skyBottom);
@@ -249,6 +293,16 @@ export function createLowlands(parent, { radius = 200, top = -30, seed = 515 } =
       tint(rockMat, '#8A7A68', 0.3, s * 0.5);
       rockMat.color.multiplyScalar(light);
       capMat.color.copy(leaf).multiplyScalar(0.9 * light).lerp(snow, s);
+      // hujan (biji, badai) & salju (musim dingin) di seluruh dunia, tidak hanya di pulau
+      const p = state.particles ?? { type: 'none', density: 0 };
+      veilKind = p.type === 'rain' || p.type === 'snow' ? p.type : 'none';
+      const op = veilKind === 'rain' ? 0.32 * Math.min(1, p.density * 1.2) : veilKind === 'snow' ? 0.26 * p.density : 0;
+      for (const v of veils) {
+        v.visible = op > 0.01;
+        v.material.opacity = op;
+        const tex = veilTex[veilKind];
+        if (tex && v.material.map !== tex) { v.material.map = tex; v.material.needsUpdate = true; }
+      }
       cloudMat.color.copy(c.set('#ffffff').lerp(sky, 0.15));
     },
   };

@@ -30,7 +30,6 @@ function leafGeometry() {
 } // cutaway di sisi +Z, dalam derajat atan2(z, x)
 const SNOW = '#F7F9FB';
 const STORM_CLOUD = '#59606E';
-const CLOUD_R_MIN = 15;
 const camPos = new Vector3();
 const cloudPos = new Vector3();
 
@@ -193,9 +192,16 @@ export function createEnvironment(scene, { environment }, motion) {
   });
   // Awan mengorbit DI LUAR lintasan kamera (kamera paling jauh ±10 dari pusat), dibesarkan agar
   // ukuran tampaknya tetap; masing-masing punya material sendiri agar bisa memudar bila terlalu dekat.
-  const clouds = all('Cloud_').map((o, i) => {
-    const r0 = Math.hypot(o.position.x, o.position.z);
-    const r = CLOUD_R_MIN + Math.max(0, r0 - 8) * 0.8;
+  // tata letak: sedikit, menyebar — ada yang jauh di dekat pulau lain, ada yang rendah dekat pegunungan,
+  // tidak ada yang berkerumun di atas pulau utama
+  const CLOUD_LAYOUT = [
+    { r: 16, y: 5.5, s: 1.0 }, { r: 26, y: 2.5, s: 1.3 }, { r: 34, y: -6, s: 1.6 },
+    { r: 22, y: -3, s: 1.1 }, { r: 40, y: 6, s: 1.7 }, { r: 30, y: -10, s: 1.5 },
+  ];
+  const clouds = all('Cloud_').slice(0, CLOUD_LAYOUT.length).map((o, i) => {
+    const { r, y: ly, s: ls } = CLOUD_LAYOUT[i];
+    o.position.y = ly;
+    o.scale.multiplyScalar(ls);
     const base = o.material ?? null;
     if (base) {
       o.material = base.clone();
@@ -275,6 +281,7 @@ export function createEnvironment(scene, { environment }, motion) {
     },
     /** Gerak berbasis waktu: awan, batu melayang, cacing. */
     update(dt, t, cloudSpeed = 0.2 + 0.8 * wind, camera = null) {
+      if (!motion.reducedMotion) lowlands.update(t);
       if (camera) camera.getWorldPosition(camPos);
       for (const c of clouds) {
         c.a += (dt * cloudSpeed) / c.r;

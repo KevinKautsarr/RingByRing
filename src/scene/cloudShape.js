@@ -2,8 +2,8 @@ import { Color, Float32BufferAttribute, IcosahedronGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/scatter.js';
 
-// Awan cumulus: tumpukan gumpalan bulat (lebih besar di tengah, puncak menjulang), dasar yang rata
-// seperti awan sungguhan, dan warna per-titik — puncak putih terang, perut kebiruan teduh.
+// Awan cumulus: tumpukan gumpalan bulat (lebih besar di tengah, puncak menjulang), dasar yang ikut
+// bergelombang tak beraturan (tidak terpotong rata), dan warna per-titik — puncak putih, perut kebiruan teduh.
 const TOP = new Color('#FFFFFF');
 const BELLY = new Color('#B9C3D3');
 
@@ -24,12 +24,17 @@ export function cloudGeometry(seed) {
     const r = 0.45 + rand() * 0.25;
     puffs.push(new IcosahedronGeometry(r, 2).translate((rand() - 0.5) * span * 0.8, 0.75 + rand() * 0.3, (rand() - 0.5) * 0.3));
   }
+  // gumpalan kecil yang menggantung di bawah: perut awan bergelombang
+  for (let k = 0; k < 2 + Math.floor(rand() * 3); k++) {
+    const r = 0.3 + rand() * 0.25;
+    puffs.push(new IcosahedronGeometry(r, 2).translate((rand() - 0.5) * span * 1.4, -0.05 - rand() * 0.25, (rand() - 0.5) * 0.4));
+  }
   const g = mergeGeometries(puffs.map(p => { p.deleteAttribute('uv'); return p; }));
   const pos = g.attributes.position;
   let maxY = 0;
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    if (y < 0) pos.setY(i, y * 0.1); // dasar rata
+    if (y < 0) pos.setY(i, y * 0.7); // perut sedikit dipipihkan, tetap membulat
     maxY = Math.max(maxY, pos.getY(i));
   }
   const col = [];

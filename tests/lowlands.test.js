@@ -20,11 +20,11 @@ test('rivers wind across the land in long meanders', () => {
 });
 
 test('tall rock pillars with green caps stand up out of the land, and low clouds drift over it', () => {
-  const l = createLowlands(new THREE.Group(), { radius: 200, top: -30 });
+  const l = createLowlands(new THREE.Group());
   expect(l.pillars.length).toBeGreaterThanOrEqual(6);
   for (const p of l.pillars) {
     const r = Math.hypot(p.position.x, p.position.z);
-    const surface = -30 - 200 + Math.sqrt(200 * 200 - r * r);
+    const surface = -30 - 600 + Math.sqrt(600 * 600 - r * r);
     expect(Math.abs(p.position.y - surface)).toBeLessThan(0.5); // rooted on the curved ground
     expect(p.userData.height / p.userData.width).toBeGreaterThan(1.8); // tall and narrow
   }
@@ -50,4 +50,12 @@ test('mountains are layered: forested slopes, bare rock above, snow on the talle
     expect(m.getObjectByName('Rock')).toBeTruthy();
   }
   expect(l.mountains.filter(m => m.getObjectByName('Snow')).length).toBeGreaterThanOrEqual(3);
+});
+
+test('far-off weather follows ours: rain veils in the storm, snow veils in winter, clear in summer', () => {
+  const l = createLowlands(new THREE.Group());
+  const veil = id => { l.apply(stateAt(id, 0.5)); return Math.max(...l.veils.map(v => v.visible ? v.material.opacity : 0)); };
+  expect(veil('panas')).toBe(0);
+  expect(veil('tumbang')).toBeGreaterThan(0.1);
+  expect(veil('dingin')).toBeGreaterThan(0.1);
 });

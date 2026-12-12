@@ -163,3 +163,18 @@ test('far below lies a round green world: its surface curves away, so the horizo
   expect(box.max.y).toBeGreaterThan(-45);
   expect(box.min.y).toBeLessThan(-40); // far out it has dropped away: the surface curves
 });
+
+test('the few clouds are spread out: some far off by other islands, some low by the mountains, none crowding our island', () => {
+  const scene = new THREE.Scene();
+  const assets = fakeEnvAssets();
+  const env = createEnvironment(scene, assets, desktopMotion);
+  const cs = [];
+  assets.environment.traverse(o => { if (/^Cloud_/.test(o.name) && o.visible) cs.push(o); });
+  expect(cs.length).toBeLessThanOrEqual(6);
+  const r = cs.map(o => Math.hypot(o.position.x, o.position.z));
+  expect(Math.min(...r)).toBeGreaterThan(14);
+  expect(Math.max(...r) - Math.min(...r)).toBeGreaterThan(15);
+  expect(cs.some(o => o.position.y < -2)).toBe(true);
+  expect(cs.some(o => o.position.y > 3)).toBe(true);
+  void env;
+});

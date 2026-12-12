@@ -26,7 +26,7 @@ export function createStage(canvas, motion) {
   scene.background = new Color('#4A3628');
   scene.fog = new Fog('#4A3628', 10, 30);
 
-  const camera = new PerspectiveCamera(35, 1, 0.05, 220);
+  const camera = new PerspectiveCamera(35, 1, 0.05, 700); // cukup jauh untuk cakrawala dunia bawah
   let baseFov = 35;
 
   const sun = new DirectionalLight('#ffffff', 1);

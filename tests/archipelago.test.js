@@ -48,3 +48,51 @@ test('no two alike: forested ones, tall rock pillars, peaks, meadows — and no 
   expect(a.islands.filter(i => i.userData.kind === 'pillar').length).toBeGreaterThanOrEqual(2);
   expect(new Set(a.islands.map(i => i.userData.kind)).size).toBeGreaterThanOrEqual(4);
 });
+
+test('their undersides are lumpy lifted earth, not cones: stacked uneven layers with chunks hanging below', () => {
+  const a = createArchipelago(new THREE.Group());
+  for (const isl of a.islands) {
+    const rock = isl.getObjectByName('Rock');
+    expect(rock.children.filter(c => c.name === 'Layer').length).toBeGreaterThanOrEqual(3);
+  }
+  expect(a.islands.filter(i => i.getObjectByName('Drip')).length).toBeGreaterThanOrEqual(6);
+});
+
+test('some islands float close together, joined by sagging mossy roots; one root reaches our island', () => {
+  const a = createArchipelago(new THREE.Group());
+  let pairs = 0;
+  for (let i = 0; i < a.islands.length; i++) for (let j = i + 1; j < a.islands.length; j++) {
+    if (a.islands[i].position.distanceTo(a.islands[j].position) < 10) pairs++;
+  }
+  expect(pairs).toBeGreaterThanOrEqual(2);
+  expect(a.vines.length).toBeGreaterThanOrEqual(4);
+  expect(a.vines.some(v => v.userData.from === 'main')).toBe(true);
+  for (const v of a.vines) {
+    const { start, end, mid } = v.userData;
+    expect(mid.y).toBeLessThan(Math.min(start.y, end.y) - 0.3); // hangs down between its ends
+  }
+  expect(a.vines.filter(v => v.getObjectByName('Moss')).length).toBeGreaterThanOrEqual(2);
+});
+
+import { stateAt } from './helpers.js';
+
+const trees = a => a.islands.flatMap(i => i.children.filter(c => c.name === 'Tree'));
+
+test('trees on the other islands grow up alongside ours: saplings early on, grown through Growing, full after', () => {
+  const a = createArchipelago(new THREE.Group());
+  const avg = (id, l) => { a.apply(stateAt(id, l)); const t = trees(a); return t.reduce((s, x) => s + x.scale.y, 0) / t.length; };
+  const early = avg('tunas', 0.5), mid = avg('tumbuh', 0.5), late = avg('panas', 0.5);
+  expect(early).toBeLessThan(0.3);
+  expect(mid).toBeGreaterThan(early + 0.2);
+  expect(mid).toBeLessThan(late - 0.1);
+  expect(late).toBeCloseTo(1, 2);
+});
+
+test('the other islands share our seasons: autumn colours, snow in winter', () => {
+  const a = createArchipelago(new THREE.Group());
+  const look = id => { a.apply(stateAt(id, 0.6)); const isl = a.islands[0]; return { top: isl.getObjectByName('Top').material.color.clone(), tree: isl.userData.mats.tree.color.clone() }; };
+  const summer = look('panas'), autumn = look('gugur'), winter = look('dingin');
+  expect(autumn.tree.r).toBeGreaterThan(summer.tree.r + 0.1);
+  const sum = c => c.r + c.g + c.b;
+  expect(sum(winter.top)).toBeGreaterThan(sum(summer.top) + 0.4);
+});

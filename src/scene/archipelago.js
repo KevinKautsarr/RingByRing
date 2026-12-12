@@ -1,5 +1,6 @@
 import {
-  Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial,
+  CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial,
+  TubeGeometry, Vector3,
 } from 'three';
 import { mulberry32 } from '../core/scatter.js';
 
@@ -7,9 +8,14 @@ import { mulberry32 } from '../core/scatter.js';
 // atas berumput, bawah batu meruncing; sebagian berhutan, berpuncak batu, atau berupa tiang batu.
 // Makin jauh makin larut dalam kabut langit — hanya bayang-bayang samar.
 
-const GREEN = new Color('#5E9440'), ROCK = new Color('#6E655C'), TREE = new Color('#2F5A2E');
+const GREEN = new Color('#5E9440'), ROCK = new Color('#6E655C'), TREE = new Color('#2F5A2E'), EARTH = new Color('#6B5039'), VINE = new Color('#6E7A38');
 // sedikit tapi beragam: hutan lebat, rumpun pohon, tiang batu tinggi, berpuncak, padang
-const KINDS = ['forest', 'grove', 'pillar', 'forest', 'peak', 'grove', 'pillar', 'meadow', 'forest', 'grove', 'peak', 'pillar'];
+// indeks terakhir: tetangga dekat pulau utama yang tersambung akar dengannya
+const KINDS = ['forest', 'grove', 'pillar', 'forest', 'peak', 'grove', 'pillar', 'meadow', 'forest', 'grove', 'peak', 'pillar', 'grove'];
+/** Pulau yang mengapung dekat pulau lain (anak → induk) dan pasangan yang tersambung akar. */
+const NEAR = { 1: 0, 6: 5, 9: 8, 2: 3 };
+const ROOTS = [[0, 1], [5, 6], [8, 9], [3, 2], [12, 'main'], [12, 0]];
+const NEIGHBOUR = new Vector3(-17, -1.8, -11);
 const BIG = new Set([0, 1, 4, 8]);
 
 /** Geser titik-titik keliling secara acak agar tepinya tidak licin seperti silinder. */
@@ -39,13 +45,49 @@ function island(rand, size, kind) {
   const top = new Mesh(jag(new CylinderGeometry(size, size * 0.94, lip, 9, 1), rand, 0.22), mats.top);
   top.name = 'Top';
   g.add(top);
-  // tiang: batu tinggi yang hampir tegak (seperti acuan); lainnya meruncing ke bawah
+  mats.earth = new MeshStandardMaterial({ roughness: 1, flatShading: true, fog: false });
+  // bawah pulau = tanah yang terangkat: lapisan-lapisan tak beraturan (tanah lalu batu) yang mengecil,
+  // ujungnya tumpul & bergerigi dengan bongkahan menggantung — bukan kerucut runcing
   const pillar = kind === 'pillar';
-  const depth = size * (pillar ? 3.2 + rand() * 1.4 : 1.3 + rand() * 1.1);
-  const rockGeo = jag(new CylinderGeometry(size * 0.95, size * (pillar ? 0.35 : 0.05), depth, 8, pillar ? 5 : 3), rand, 0.35, -depth / 2 + 0.01)
-    .translate((rand() - 0.5) * size * 0.3, -lip / 2 - depth / 2, (rand() - 0.5) * size * 0.3);
-  const rock = new Mesh(rockGeo, mats.rock);
+  const depth = size * (pillar ? 3.2 + rand() * 1.4 : 1.2 + rand() * 0.9);
+  const L = pillar ? 5 : 3 + Math.floor(rand() * 2);
+  const shrink = pillar ? 0.4 : 0.62;
+  const rock = new Group();
   rock.name = 'Rock';
+  let y = -lip / 2, ox = 0, oz = 0;
+  for (let k = 0; k < L; k++) {
+    const h = (depth / L) * (0.75 + rand() * 0.5);
+    const r0 = size * (0.97 - shrink * (k / L)) * (0.92 + rand() * 0.1);
+    const r1 = size * (0.97 - shrink * ((k + 1) / L)) * (0.85 + rand() * 0.15);
+    const layer = new Mesh(jag(new CylinderGeometry(r0, r1, h, 8 + Math.floor(rand() * 3), 2), rand, 0.42), k === 0 ? mats.earth : mats.rock);
+    ox += (rand() - 0.5) * size * 0.14;
+    oz += (rand() - 0.5) * size * 0.14;
+    layer.position.set(ox, y - h / 2, oz);
+    layer.rotation.y = rand() * 3;
+    layer.name = 'Layer';
+    rock.add(layer);
+    y -= h * 0.92;
+  }
+  // bongkahan & taring batu yang menggantung dari dasar
+  const bottomR = size * (0.97 - shrink);
+  const drips = pillar ? 1 + Math.floor(rand() * 2) : 2 + Math.floor(rand() * 3);
+  for (let i = 0; i < drips; i++) {
+    const h = size * (0.3 + rand() * 0.6);
+    const d = new Mesh(jag(new ConeGeometry(bottomR * (0.25 + rand() * 0.25), h, 6, 2).rotateX(Math.PI), rand, 0.3), mats.rock);
+    const a = rand() * Math.PI * 2, r = bottomR * rand() * 0.6;
+    d.position.set(ox + Math.cos(a) * r, y - h / 2 + h * 0.1, oz + Math.sin(a) * r);
+    d.name = 'Drip';
+    rock.add(d);
+  }
+  // lumut/rumput yang menjuntai dari tepi atas
+  for (let i = 0; i < 5; i++) {
+    const a = rand() * Math.PI * 2, s0 = size * (0.12 + rand() * 0.12);
+    const m = new Mesh(new IcosahedronGeometry(1, 0).scale(s0 * 1.2, s0 * (1.6 + rand() * 1.4), s0 * 0.7), mats.top);
+    m.position.set(Math.cos(a) * size * 0.93, -lip - s0, Math.sin(a) * size * 0.93);
+    m.rotation.y = -a;
+    m.name = 'Drape';
+    rock.add(m);
+  }
   g.add(rock);
   const trees = { forest: 9 + Math.floor(rand() * 8), grove: 3 + Math.floor(rand() * 4), pillar: 2 + Math.floor(rand() * 3), peak: 1 + Math.floor(rand() * 3), meadow: Math.floor(rand() * 2) }[kind];
   for (let i = 0; i < trees; i++) {
@@ -78,32 +120,100 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
     const size = big ? 2.2 + rand() * 1.3 : kind === 'pillar' ? 0.7 + rand() * 0.6 : 0.5 + rand() * 1.0;
     const a = (i / KINDS.length) * Math.PI * 2 + (rand() - 0.5) * 0.3;
     const r = big ? 34 + rand() * 18 : 22 + rand() * 32;
-    const isl = island(rand, size, kind);
-    isl.position.set(Math.cos(a) * r, big ? -4.5 + rand() * 3.5 : -6 + rand() * 8, Math.sin(a) * r); // kebanyakan di bawah mata: puncak hijaunya terlihat
+    const isl = island(rand, i === KINDS.length - 1 ? 1.7 : size, kind);
+    // kebanyakan di bawah mata: puncak hijaunya terlihat
+    isl.position.set(Math.cos(a) * r, big ? -4.5 + rand() * 3.5 : -6 + rand() * 8, Math.sin(a) * r);
+    if (i === KINDS.length - 1) isl.position.copy(NEIGHBOUR);
+    else if (NEAR[i] !== undefined && islands[NEAR[i]]) {
+      // mengapung dekat induknya
+      const host = islands[NEAR[i]], b = rand() * Math.PI * 2, d = 5.5 + rand() * 3;
+      isl.position.set(host.position.x + Math.cos(b) * d, host.position.y + (rand() - 0.5) * 3, host.position.z + Math.sin(b) * d);
+      if (Math.hypot(isl.position.x, isl.position.z) < 19) isl.position.setLength(isl.position.length() + 6);
+    }
     isl.rotation.y = rand() * Math.PI * 2;
-    isl.userData.haze = 0.3 + 0.35 * Math.min(1, Math.max(0, (r - 18) / 44));
+    const rr = Math.hypot(isl.position.x, isl.position.z);
+    isl.userData.haze = 0.3 + 0.35 * Math.min(1, Math.max(0, (rr - 18) / 44));
     isl.name = `SkyIsland_${String(i).padStart(2, '0')}`;
     group.add(isl);
     islands.push(isl);
   });
-  const sky = new Color(), c = new Color();
+  // ---- akar berlumut yang menjuntai antarpulau (seperti acuan), 2 helai per sambungan
+  const vineMat = new MeshStandardMaterial({ roughness: 1, flatShading: true, fog: false });
+  const anchor = (isl, toward) => {
+    const { size } = isl.userData;
+    const d = toward.clone().sub(isl.position).setY(0).normalize();
+    return isl.position.clone().addScaledVector(d, size * 0.9).add(new Vector3(0, -size * 0.12, 0));
+  };
+  const vines = [];
+  ROOTS.forEach(([i, j]) => {
+    const A = islands[i];
+    const Bpos = j === 'main' ? new Vector3(0, 0, 0) : islands[j].position;
+    const start = anchor(A, Bpos);
+    const end = j === 'main'
+      ? (() => { const d = A.position.clone().setY(0).normalize(); return new Vector3(d.x * 3.85, -0.35, d.z * 3.85); })()
+      : anchor(islands[j], A.position);
+    for (let k = 0; k < 2; k++) {
+      const off = new Vector3((rand() - 0.5) * 0.6, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.6);
+      const s0 = start.clone().add(off), e0 = end.clone().add(off.multiplyScalar(0.5));
+      // melengkung turun di bawah ujung yang lebih rendah, seperti tali yang tergantung
+      const sag = Math.max(s0.distanceTo(e0) * (0.18 + rand() * 0.14), Math.abs(s0.y - e0.y) / 2 + 0.8);
+      const pts = Array.from({ length: 11 }, (_, n) => {
+        const t = n / 10;
+        return s0.clone().lerp(e0, t).add(new Vector3(0, -sag * 4 * t * (1 - t), 0));
+      });
+      const curve = new CatmullRomCurve3(pts);
+      const thick = 0.05 + rand() * 0.05 + (j === 'main' ? 0.03 : 0);
+      const v = new Group();
+      v.add(new Mesh(new TubeGeometry(curve, 48, thick, 5, false), vineMat));
+      // lumut menggantung di beberapa titik akar
+      const tufts = 1 + Math.floor(rand() * 3);
+      for (let n = 0; n < tufts; n++) {
+        const p = curve.getPoint(0.2 + rand() * 0.6);
+        const len = 0.3 + rand() * 0.6;
+        const m = new Mesh(new ConeGeometry(thick * 2.2, len, 5).rotateX(Math.PI).translate(0, -len / 2, 0), vineMat);
+        m.position.copy(p);
+        m.name = 'Moss';
+        v.add(m);
+      }
+      v.userData = { from: j === 'main' ? 'main' : i, to: j === 'main' ? i : j, start: s0, end: e0, mid: curve.getPoint(0.5) };
+      v.name = 'Vine';
+      group.add(v);
+      vines.push(v);
+    }
+  });
+
+  const sky = new Color(), c = new Color(), snow = new Color('#F2F5F8'), ground = new Color(), leaf = new Color();
+  const treeList = islands.flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
+  const EARLY = ['intro', 'biji', 'tunas'];
   return {
     group,
     islands,
+    vines,
     /** Warna mengikuti langit tiap musim; yang jauh makin pudar ke warna langit. */
     apply(state) {
-      sky.set(state.palette.skyBottom);
+      const { palette, chapter } = state;
+      sky.set(palette.skyBottom);
+      // pohon-pohon di pulau lain tumbuh bersama pohon utama: anakan di awal, membesar sepanjang Growing
+      const l = chapter?.local ?? 1;
+      const grow = EARLY.includes(chapter?.id) ? 0.15 : chapter?.id === 'tumbuh' ? 0.15 + 0.85 * l * l * (3 - 2 * l) : 1;
+      for (const t of treeList) t.scale.setScalar(grow);
+      // musim pulau utama: warna tanah & daun mengikuti, salju di musim dingin
+      const s = 0.85 * (state.snowCover ?? 0);
+      ground.set(palette.ground);
+      leaf.set(palette.foliage).lerp(TREE, 0.3);
       for (const isl of islands) {
         const { mats, haze } = isl.userData;
-        const tint = (m, base, k) => {
-          m.color.copy(c.copy(base).lerp(sky, haze * k));
+        const tint = (m, base, k, sn = 0) => {
+          m.color.copy(c.copy(base).lerp(sky, haze * k).lerp(snow, sn));
           m.emissive.copy(sky).multiplyScalar(haze * k * 0.25);
         };
         // hijau di atas tetap terbaca walau jauh; batu di bawah lebih larut ke langit
-        tint(mats.top, GREEN, 0.6);
-        tint(mats.tree, TREE, 0.6);
+        tint(mats.top, ground, 0.6, s);
+        tint(mats.tree, leaf, 0.6, s * 0.6);
         tint(mats.rock, ROCK, 0.85);
+        tint(mats.earth, EARTH, 0.8);
       }
+      vineMat.color.copy(c.copy(VINE).lerp(sky, 0.3).lerp(snow, s * 0.4));
     },
   };
 }

@@ -1,6 +1,6 @@
 import { cloudGeometry } from '../src/scene/cloudShape.js';
 
-test('a cloud is a soft heap of puffs: flat underside, bright top, shaded belly', () => {
+test('a cloud is a soft heap of puffs: rounded, billowing underside (not cut flat), bright top, shaded belly', () => {
   const g = cloudGeometry(3);
   const p = g.attributes.position, c = g.attributes.color;
   expect(p.count).toBeGreaterThan(800); // many rounded puffs, not a few facets
@@ -13,7 +13,12 @@ test('a cloud is a soft heap of puffs: flat underside, bright top, shaded belly'
     if (y < 0.1) { botL += l; nb++; }
   }
   expect(topL / nt).toBeGreaterThan(botL / nb + 0.25);
-  expect(-minY).toBeLessThan(0.15 * maxY); // underside flattened
+  expect(-minY).toBeGreaterThan(0.2 * maxY); // the underside bulges down too
+  // ...and unevenly: the lowest points along the cloud differ from place to place
+  const lows = {};
+  for (let i = 0; i < p.count; i++) { const b = Math.round(p.getX(i) * 2); lows[b] = Math.min(lows[b] ?? Infinity, p.getY(i)); }
+  const v = Object.values(lows);
+  expect(Math.max(...v) - Math.min(...v)).toBeGreaterThan(0.15);
   expect(g.attributes.normal).toBeTruthy();
 });
 
