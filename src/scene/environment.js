@@ -1,6 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry,
+  Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scatterOnDisc } from '../core/scatter.js';
@@ -24,6 +25,9 @@ function leafGeometry() {
 } // cutaway di sisi +Z, dalam derajat atan2(z, x)
 const SNOW = '#F7F9FB';
 const STORM_CLOUD = '#59606E';
+const CLOUD_R_MIN = 15;
+const camPos = new Vector3();
+const cloudPos = new Vector3();
 
 /** Tinggi permukaan atas pulau (tanpa noise kecil dari Blender). */
 export const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
@@ -166,9 +170,25 @@ export function createEnvironment(scene, { environment }, motion) {
   const bushes = all('Bush_');
   const bushMat = bushes[0]?.material?.clone();
   for (const b of bushes) if (bushMat) b.material = bushMat;
-  const clouds = all('Cloud_').map(o => ({ o, r: Math.hypot(o.position.x, o.position.z), a: Math.atan2(o.position.z, o.position.x) }));
-  const cloudMat = clouds[0]?.o.material?.clone();
-  for (const c of clouds) if (cloudMat) { c.o.material = cloudMat; c.o.castShadow = false; }
+  // Awan mengorbit DI LUAR lintasan kamera (kamera paling jauh ±10 dari pusat), dibesarkan agar
+  // ukuran tampaknya tetap; masing-masing punya material sendiri agar bisa memudar bila terlalu dekat.
+  const clouds = all('Cloud_').map((o, i) => {
+    const r0 = Math.hypot(o.position.x, o.position.z);
+    const r = CLOUD_R_MIN + Math.max(0, r0 - 8) * 0.8;
+    const base = o.material ?? null;
+    if (base) {
+      o.material = base.clone();
+      o.material.transparent = true;
+    }
+    o.castShadow = false;
+    o.scale.multiplyScalar(1.5);
+    return { o, r, a: Math.atan2(o.position.z, o.position.x), y: o.position.y, s: o.scale.x, phase: i * 1.7 };
+  });
+  for (const c of clouds) {
+    c.o.position.x = Math.cos(c.a) * c.r;
+    c.o.position.z = Math.sin(c.a) * c.r;
+  }
+  const cloudMat = clouds.length ? clouds[0].o.material : null;
   const rocks = all('FloatRock_').map(o => ({ o, r: Math.hypot(o.position.x, o.position.z), a: Math.atan2(o.position.z, o.position.x), y: o.position.y }));
   // Pulau jauh: didorong lebih jauh dan diwarnai mendekati langit agar tampak samar.
   const far = all('FarIsland_');
@@ -219,17 +239,34 @@ export function createEnvironment(scene, { environment }, motion) {
         tmp.setHSL(hsl.h, hsl.s, Math.max(0, hsl.l - 0.05));
         bushMat.color.set(lerpHex('#' + tmp.getHexString(), SNOW, snowCover * 0.7));
       }
-      if (cloudMat) cloudMat.color.set(lerpHex(lerpHex(palette.skyBottom, '#ffffff', 0.1), STORM_CLOUD, state.sunMoonMix));
+      const cloudColor = lerpHex(lerpHex(palette.skyBottom, '#ffffff', 0.1), STORM_CLOUD, state.sunMoonMix);
+      for (const c of clouds) c.o.material?.color?.set(cloudColor);
       seaMat.color.set(lerpHex(palette.skyBottom, '#ffffff', 0.15));
       for (const o of underground) o.visible = state.undergroundDetail > 0.01;
       wind = state.atmosphere.wind;
     },
     /** Gerak berbasis waktu: awan, batu melayang, cacing. */
-    update(dt, t, cloudSpeed = 0.2 + 0.8 * wind) {
+    update(dt, t, cloudSpeed = 0.2 + 0.8 * wind, camera = null) {
+      if (camera) camera.getWorldPosition(camPos);
       for (const c of clouds) {
         c.a += (dt * cloudSpeed) / c.r;
         c.o.position.x = Math.cos(c.a) * c.r;
         c.o.position.z = Math.sin(c.a) * c.r;
+        if (!motion.reducedMotion) {
+          // mengapung pelan dan "bernapas" sedikit, tiap awan dengan fasenya sendiri
+          c.o.position.y = c.y + Math.sin(t * 0.13 + c.phase) * 0.3;
+          const b = 1 + Math.sin(t * 0.21 + c.phase * 2) * 0.03;
+          c.o.scale.set(c.s * b, c.s * (2 - b), c.s * b);
+        }
+        if (camera && c.o.material) {
+          // pengaman: awan yang terlalu dekat dengan kamera memudar, tidak menutupi pandangan
+          const d = c.o.getWorldPosition(cloudPos).distanceTo(camPos);
+          const k = Math.min(1, Math.max(0, (d - 3.5) / 3.5));
+          const fade = k * k * (3 - 2 * k);
+          c.o.material.opacity = fade;
+          c.o.material.depthWrite = fade > 0.98;
+          c.o.visible = fade > 0.01;
+        }
       }
       for (const r of rocks) {
         const a = r.a + (t * Math.PI * 2) / 90;

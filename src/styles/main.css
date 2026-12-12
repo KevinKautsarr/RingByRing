@@ -191,9 +191,27 @@ body[data-tone='paper'] .chapter__text {
 /* ---- tirai "Ulangi dari awal" */
 .curtain {
   position: fixed; inset: 0; z-index: 20; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 60%, #2b211b 0%, var(--ink) 70%);
+  --ox: 50%; --oy: 85%;
+  display: grid; place-items: center;
+  /* lingkar tahun samar yang berpusat di tengah layar, tempat adegan nanti terbuka */
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(244, 239, 230, 0.05) 0 1px, transparent 1.5px 26px),
+    radial-gradient(ellipse at 50% 50%, #2b211b 0%, var(--ink) 72%);
 }
 .curtain.is-active { pointer-events: auto; }
+.curtain.is-iris { clip-path: circle(var(--iris) at var(--ox) var(--oy)); }
+.curtain.is-opening {
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 7%));
+  mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 7%));
+}
+.curtain__mark { display: grid; justify-items: center; gap: 14px; opacity: 0; color: var(--paper); }
+.curtain__ring { overflow: visible; }
+.curtain__ring circle { fill: none; stroke: #B7C98F; stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.curtain__ring circle:nth-child(2) { opacity: 0.7; }
+.curtain__ring circle:nth-child(3) { opacity: 0.45; }
+.curtain__word { margin: 0; font-family: 'Fraunces', Georgia, serif; font-size: clamp(26px, 3.2vw, 38px); font-weight: 400; letter-spacing: 0.01em; }
+.restart svg { transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.restart:hover svg, .restart:focus-visible svg { transform: rotate(-60deg); }
 
 /* ---- epilog "Full Circle" (akhir bab terakhir) */
 .epilogue {

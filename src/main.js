@@ -61,8 +61,9 @@ bindChapterKeys(window, {
 });
 const curtain = createCurtain(ui);
 const restart = createRestartButton(ui, {
-  onRestart: () => runRestart({
+  onRestart: origin => runRestart({
     curtain,
+    origin,
     reducedMotion: motion.reducedMotion,
     jumpToTop() {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -167,7 +168,7 @@ function frame(now) {
 
   for (const c of controllers) c.apply(state);
   for (const a of animated) a.update(dt, t);
-  environment?.update(dt, t, ambient.cloudSpeed(state.atmosphere.wind));
+  environment?.update(dt, t, ambient.cloudSpeed(state.atmosphere.wind), stage.camera);
   stage.render();
   if (state.residentLabels > 0 && residentAnchors.length) {
     residentLabels.update(state, residentAnchors.map(a => projectToScreen(a, stage.camera)));
@@ -227,7 +228,7 @@ async function setup3d(assets, signal) {
   // tidak menghentikan yang lain dan tidak menjadi unhandled rejection.
   const critters = assets.critters;
   assets.late.then(({ log }) => {
-    const habitat = createHabitatController({ log, critters, seed: assets.seed, motion });
+    const habitat = createHabitatController({ log, critters, seed: assets.seed, motion, terrain: assets.terrain });
     island.add(habitat.root);
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });

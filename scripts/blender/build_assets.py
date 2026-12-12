@@ -352,9 +352,14 @@ def build_tree(out):
     objs = []
 
     # Batang kokoh dan sedikit lebih pendek; kanopi lebar dan seimbang.
-    H, R0, R1 = 5.2, 0.5, 0.14
+    # Batang utama berhenti di titik cabang (HJ), lalu bercabang dua membentuk "V" ke dalam kanopi
+    # (Branch_1_05/06, lihat di bawah), alih-alih satu tiang lurus yang menyembul. Ujung batang
+    # diberi kerucut pendek agar tetap runcing saat kedua cabang itu masih kecil.
+    H, R0, R1 = 5.2, 0.5, 0.14  # profil taper acuan untuk tebal cabang tingkat 1
+    HJ, RJ = 3.9, 0.27
     bm = bmesh.new()
-    C.add_cone(bm, R0, R1, H, 8)
+    C.add_cone(bm, R0, RJ, HJ, 8)
+    C.add_cone(bm, RJ, 0.06, 0.6, 8, Matrix.Translation((0, 0, HJ - 0.02)))
     trunk, trunk_world = C.make_object('Trunk', bm, [bark])
     C.shade_faces(trunk, lambda p, c, n: 0.82 + 0.18 * srng.random() - 0.1 * max(0.0, 1 - c.z / 1.2))
     objs.append(trunk)
@@ -410,6 +415,24 @@ def build_tree(out):
                 L3, r3 = L2 * 0.6, r2 * 0.6
                 b3, w3 = branch(3, b2, w2, w2 @ Vector((0, 0, t3 * L2)), d3, L3, r3)
                 tips.append((b3, w3, w3 @ Vector((0, 0, L3))))
+
+    # Dua cabang puncak (percabangan batang utama). Diberi nama Branch_1_xx agar tumbuh, berayun,
+    # dan melapuk persis seperti cabang utama lain; masing-masing punya ranting dan gugus daun.
+    # PRNG tersendiri + gugus daunnya ditambahkan paling akhir, jadi bentuk gugus lama tidak bergeser.
+    frng = random.Random(99)
+    for az, lean, length in ((8, 24, 1.75), (196, 28, 1.6)):
+        d1 = Vector((math.sin(lean * D2R) * math.cos(az * D2R), math.sin(lean * D2R) * math.sin(az * D2R), math.cos(lean * D2R)))
+        r1 = 0.23
+        b1, w1 = branch(1, trunk, trunk_world, Vector((0, 0, HJ - 0.15)), d1, length, r1)
+        tips.append((b1, w1, w1 @ Vector((0, 0, length))))
+        d2 = child_direction(d1, frng.uniform(60, 120) + (0 if az < 90 else 180), frng.uniform(38, 46), up=0.25)
+        L2, r2 = length * 0.6, r1 * 0.6
+        b2, w2 = branch(2, b1, w1, w1 @ Vector((0, 0, 0.55 * length)), d2, L2, r2)
+        for m, t3 in enumerate((0.65, 1.0)):
+            d3 = child_direction(d2, m * 180 + frng.uniform(-25, 25), frng.uniform(30, 40), up=0.45)
+            L3, r3 = L2 * 0.6, r2 * 0.6
+            b3, w3 = branch(3, b2, w2, w2 @ Vector((0, 0, t3 * L2)), d3, L3, r3)
+            tips.append((b3, w3, w3 @ Vector((0, 0, L3))))
 
     cx = sum(t[2].x for t in tips) / len(tips)
     cy = sum(t[2].y for t in tips) / len(tips)

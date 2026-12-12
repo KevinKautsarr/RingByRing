@@ -1,4 +1,4 @@
-import { Group, Vector3 } from 'three';
+import { Group, Raycaster, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
 import { createResidents, LOG_SEEDLING_POS } from './residents.js';
 
@@ -13,13 +13,43 @@ const SEED_FROM = SEED_TO.clone().add(new Vector3(0, 1.1, 0));
 const logTop = s => LOG_BASE.clone().addScaledVector(LOG_DIR, s).add(new Vector3(0, LOG_R, 0));
 const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
 
+/**
+ * Tinggi tanah pulau di (x, z) dalam ruang pulau: raycast ke mesh terrain sungguhan (termasuk
+ * noise permukaannya), di-cache per 2 cm; tanpa terrain jatuh ke perkiraan profil pulau.
+ */
+function makeGroundAt(terrain) {
+  if (!terrain) return islandY;
+  const ray = new Raycaster();
+  const origin = new Vector3();
+  const down = new Vector3(0, -1, 0);
+  const cache = new Map();
+  return (x, z) => {
+    const key = Math.round(x * 50) * 100000 + Math.round(z * 50);
+    let y = cache.get(key);
+    if (y !== undefined) return y;
+    const space = terrain.parent;
+    terrain.updateWorldMatrix(true, true);
+    origin.set(x, 6, z);
+    if (space) space.localToWorld(origin);
+    ray.set(origin, down);
+    const hit = ray.intersectObject(terrain, true)[0];
+    y = islandY(x, z);
+    if (hit) y = (space ? space.worldToLocal(hit.point.clone()) : hit.point).y;
+    cache.set(key, y);
+    return y;
+  };
+}
+/** Arah hadap yang berbelok halus saat arah gerak berbalik (bukan membalik seketika). */
+const smoothYaw = c => Math.PI / 2 + (Math.PI / 2) * Math.tanh(c * 5);
+
 function staggered(nodes, growth) {
   const n = nodes.length;
   nodes.forEach((o, i) => o.scale.setScalar(backOut(clamp01((growth - (i / n) * 0.5) / 0.5))));
 }
 
 /** Bab "Rumah Baru": batang tumbang, lumut, jamur, kumbang, siput, dan biji baru yang jatuh. */
-export function createHabitatController({ log, critters, seed, motion = {} }) {
+export function createHabitatController({ log, critters, seed, motion = {}, terrain = null }) {
+  const groundAt = makeGroundAt(terrain);
   const root = new Group();
   root.name = 'Habitat';
   root.add(log);
@@ -62,7 +92,7 @@ export function createHabitatController({ log, critters, seed, motion = {} }) {
   newSeed.name = 'NewSeed';
   root.add(newSeed);
 
-  const residents = createResidents(root, { log, beetle, motion });
+  const residents = createResidents(root, { log, beetle, motion, groundAt });
 
   return {
     root,
@@ -80,7 +110,7 @@ export function createHabitatController({ log, critters, seed, motion = {} }) {
       newSeed.visible = newSeed.visible && (state.residents?.[6] ?? 0) < 0.5;
       residents.apply(state);
       if (beetle) beetle.position.copy(logTop(2.1));
-      if (snail) snail.position.set(-3.1, islandY(-3.1, 0.65), 0.65);
+      if (snail) snail.position.set(-3.1, groundAt(-3.1, 0.65), 0.65);
     },
     /** Gerak berbasis waktu (tidak memengaruhi apply). */
     update(t) {
@@ -88,15 +118,17 @@ export function createHabitatController({ log, critters, seed, motion = {} }) {
       if (motion.reducedMotion) return;
       residents.update(t);
       if (beetle) {
-        const s = 2.1 + Math.sin(t * 0.35) * 0.35;
+        // berjalan, berhenti sejenak, lalu lanjut; berbelok halus di ujung lintasan
+        const w = t * 0.35 + Math.sin(t * 1.3) * 0.25;
+        const s = 2.1 + Math.sin(w) * 0.35;
         beetle.position.copy(logTop(s));
-        beetle.rotation.y = Math.cos(t * 0.35) > 0 ? Math.PI : 0;
+        beetle.rotation.y = smoothYaw(Math.cos(w));
       }
       if (snail) {
         const x = -3.1 + Math.sin(t * 0.08) * 0.25;
         const z = 0.65;
-        snail.position.set(x, islandY(x, z), z);
-        snail.rotation.y = Math.cos(t * 0.08) > 0 ? Math.PI : 0;
+        snail.position.set(x, groundAt(x, z), z);
+        snail.rotation.y = smoothYaw(Math.cos(t * 0.08));
       }
     },
   };

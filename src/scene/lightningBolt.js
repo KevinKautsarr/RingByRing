@@ -9,9 +9,9 @@ import { clamp01 } from '../core/easing.js';
 const HIT = new Vector3(0.1, 6.3, 0.09);
 const SKY = new Vector3(3.2, 16, 2.5);
 // Petir menjalar turun di sisi depan batang ke tanah (terlihat kamera bab tumbang).
-const TRUNK_TOP = new Vector3(0.05, 5.6, 0.32);
+const TRUNK_TOP = new Vector3(0.42, 4.9, 0.3); // dari cabang Fork_00 turun ke batang
 const TRUNK_FOOT = new Vector3(0.12, 0.25, 0.36);
-const EMBER_LOCAL = new Vector3(0, 5.0, 0); // ujung batang, ikut berputar saat pohon roboh
+const EMBER_LOCAL = new Vector3(0.43, 4.68, -0.06); // di cabang Fork_00, ikut berputar saat pohon roboh
 
 /** Garis zig-zag dari `a` ke `b` (deterministik), sebagai CurvePath dari ruas lurus. */
 function jagged(a, b, segments, spread, rand) {

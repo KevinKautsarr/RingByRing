@@ -108,3 +108,40 @@ test('fallen leaves on the ground follow leafLitter', () => {
   env.apply(stateAt('dingin', 0.6));
   expect(env.groups.litter.count).toBe(0);
 });
+
+// --- awan tidak menghalangi kamera
+function cloudyAssets() {
+  const a = fakeEnvAssets();
+  [-10, 30, 75, 120, 165, 215].forEach((deg, i) => {
+    const c = a.environment.getObjectByName(`Cloud_0${i}`);
+    const r = 8 + i;
+    c.position.set(r * Math.cos(deg * Math.PI / 180), 2 + i * 0.8, -r * Math.sin(deg * Math.PI / 180));
+  });
+  return a;
+}
+test('clouds orbit beyond the camera path, so they never sweep through it', () => {
+  const a = cloudyAssets();
+  const env = createEnvironment(new THREE.Scene(), a, desktopMotion);
+  env.apply(stateAt('panas', 0.5));
+  for (let t = 0; t < 60; t += 0.5) {
+    env.update(0.5, t, 1);
+    for (let i = 0; i < 6; i++) {
+      const c = a.environment.getObjectByName(`Cloud_0${i}`);
+      expect(Math.hypot(c.position.x, c.position.z)).toBeGreaterThan(14);
+    }
+  }
+});
+test('a cloud that drifts close to the camera fades out instead of covering the view', () => {
+  const a = cloudyAssets();
+  const env = createEnvironment(new THREE.Scene(), a, desktopMotion);
+  env.apply(stateAt('panas', 0.5));
+  const cam = new THREE.PerspectiveCamera();
+  const c = a.environment.getObjectByName('Cloud_00');
+  env.update(0.016, 0, 1, cam);
+  cam.position.copy(c.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0, 0, 1.5));
+  cam.updateMatrixWorld();
+  env.update(0.016, 0.016, 0, cam);
+  expect(c.material.opacity).toBeLessThan(0.3);
+  const far = a.environment.getObjectByName('Cloud_03');
+  expect(far.material.opacity).toBeGreaterThan(0.9);
+});

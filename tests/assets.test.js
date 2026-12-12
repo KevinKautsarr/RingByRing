@@ -18,10 +18,13 @@ for (const [file, s] of Object.entries(SPEC)) test(`${file}.glb matches spec`, (
   for (const n of s.names) expect(g.nodeNames).toContain(n);
   expect(g.triangles).toBeLessThanOrEqual(s.maxTris);
 });
-test('tree has 24 leaf clusters and 60 blossoms', () => {
+test('tree has 30 leaf clusters (6 on the forked crown) and 72 blossoms', () => {
   const n = inspectGlb('public/models/tree.glb').nodeNames;
-  expect(n.filter(x => x.startsWith('Leaves_'))).toHaveLength(24);
-  expect(n.filter(x => x.startsWith('Blossom_'))).toHaveLength(60);
+  expect(n.filter(x => x.startsWith('Leaves_'))).toHaveLength(30);
+  expect(n.filter(x => x.startsWith('Blossom_'))).toHaveLength(72);
+  // percabangan batang utama memakai nama cabang tingkat 1 agar tumbuh & melapuk seperti cabang lain
+  expect(n).toContain('Branch_1_05');
+  expect(n).toContain('Branch_1_06');
 });
 test('log has 7 mushrooms', () =>
   expect(inspectGlb('public/models/log.glb').nodeNames.filter(x => x.startsWith('Mushroom_'))).toHaveLength(7));
