@@ -7,6 +7,6 @@
   {"id": "panas", "title": "Summer", "body": "Its shade becomes a home for everyone passing by.", "weight": 1},
   {"id": "gugur", "title": "Autumn", "body": "It learns to let go, one leaf at a time.", "weight": 1},
   {"id": "dingin", "title": "Winter", "body": "Stillness is not the same as stopping.", "weight": 1},
-  {"id": "tumbang", "title": "The Fall", "body": "One night, the storm came for it.", "weight": 1.5},
+  {"id": "tumbang", "title": "The Storm", "body": "One night, the storm came for it.", "weight": 1.5},
   {"id": "rumah", "title": "A New Home", "body": "What falls is not lost. It becomes a home.", "weight": 2.5}
 ]

@@ -62,7 +62,7 @@
     "window": [0.4, 0.7],
     "label": "Why gold and red?",
     "title": "Why the leaves turn",
-    "body": "As the days shorten, the tree stops making green chlorophyll. The yellows and oranges that were hiding underneath show through, then the tree seals each leaf off and lets it go. Tap again to shake the branches.",
+    "body": "As the days shorten, the tree stops making green chlorophyll. The yellows and oranges that were hiding underneath show through. The reds are new: some leaves make them in autumn from leftover sugars. Then the tree seals each leaf off and lets it go. Tap again to shake the branches.",
     "action": "shake"
   },
   {
@@ -102,7 +102,7 @@
     "window": [0.15, 0.45],
     "label": "Why did it fall?",
     "title": "Old trees fall",
-    "body": "After centuries, rot hollows the heartwood near the base. Lightning finds that weak spot: the bolt splits the trunk just above the roots and the tree snaps there. Its story isn't over: the woodpecker's hole falls with the trunk and will soon be someone's front door."
+    "body": "After centuries, rot hollows the heartwood near the base. When lightning strikes the tall old tree, that weakened trunk splits just above the roots and the tree snaps there. Its story isn't over: the woodpecker's hole falls with the trunk and will soon be someone's front door."
   },
   {
     "id": "log",

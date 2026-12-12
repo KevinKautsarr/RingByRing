@@ -136,6 +136,6 @@ test('epilogue sums up the journey and shows only at the very end', () => {
 });
 test('all chapter copy is English', () => {
   expect(chapters.map(c => c.title)).toEqual([
-    'Ring by Ring', 'The Seed', 'The Sprout', 'Growing', 'Spring', 'Summer', 'Autumn', 'Winter', 'The Fall', 'A New Home',
+    'Ring by Ring', 'The Seed', 'The Sprout', 'Growing', 'Spring', 'Summer', 'Autumn', 'Winter', 'The Storm', 'A New Home',
   ]);
 });
