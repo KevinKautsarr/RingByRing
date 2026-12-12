@@ -153,7 +153,13 @@ body[data-tone='paper'] .chapter__text {
   .nav__label, .nav:hover .nav__label, .nav:focus-within .nav__label { display: none; }
   .nav ol { gap: 4px; }
   .nav__btn, .nav__tick { height: 16px; }
+  /* tombol ulang di kanan bawah, sebaris dengan dock kiri — tidak saling tumpuk */
+  .restart {
+    left: auto; right: 12px; bottom: 14px; transform: none;
+    padding: 11px 18px; animation-name: rise-m;
+  }
 }
+@keyframes rise-m { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) {
   .scroll-hint svg, .restart { animation: none; }
   .chapter__text { transition: none; }
