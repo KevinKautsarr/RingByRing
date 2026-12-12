@@ -194,23 +194,6 @@ function ringEnd(R, seed) {
   return group;
 }
 
-/** Tunas kecil berdaun dua (seperti referensi): batang pendek melengkung, dua daun bulat telur. */
-function sprout(mat, stemMat, size) {
-  const g = new Group();
-  const stem = new Mesh(new ConeGeometry(0.008, 0.12, 4).translate(0, 0.06, 0), stemMat);
-  g.add(stem);
-  for (const s of [-1, 1]) {
-    const leafG = new IcosahedronGeometry(0.045, 1).scale(1.4, 0.35, 0.8).translate(s * 0.05, 0, 0);
-    const leaf = new Mesh(leafG, mat);
-    leaf.position.set(0, 0.12, 0);
-    leaf.rotation.z = s * 0.5;
-    g.add(leaf);
-  }
-  g.scale.setScalar(size);
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}
-
 export function createLogDetail(parent) {
   const group = new Group();
   group.name = 'LogDetail';
@@ -235,38 +218,6 @@ export function createLogDetail(parent) {
   stumpTop.position.set(0, 0.36, 0);
   stumpTop.name = 'StumpBreak';
   group.add(stumpTop);
-
-  // ---- tunggul dahan yang patah di punggung batang, dengan tunas di ujungnya, dan tunas-tunas kecil
-  const leafMat = new MeshStandardMaterial({ color: '#6F9E3E', roughness: 0.8, flatShading: true });
-  const barkMat = new MeshStandardMaterial({ color: '#5B4231', roughness: 0.9, flatShading: true });
-  const stub = new Group();
-  stub.name = 'LogBranchStub';
-  {
-    const { p, n } = surface(3.3, -0.35, -0.03);
-    const len = 0.42;
-    const arm = new Mesh(new ConeGeometry(0.05, len, 6).translate(0, len / 2, 0), barkMat);
-    const tipEnd = ringEnd(0.03, 41);
-    tipEnd.position.y = len;
-    tipEnd.rotation.x = -Math.PI / 2;
-    stub.add(arm, tipEnd);
-    stub.position.copy(p);
-    // condong ke ujung batang & ke atas
-    const dir = n.clone().multiplyScalar(0.8).addScaledVector(DIR, 0.6).normalize();
-    stub.quaternion.setFromUnitVectors(UP, dir);
-    const sp = sprout(leafMat, barkMat, 1.1);
-    sp.position.y = len - 0.02;
-    sp.quaternion.copy(stub.quaternion.clone().invert());
-    stub.add(sp);
-    stub.userData.materials = [...tipEnd.userData.materials];
-  }
-  group.add(stub);
-  const sprouts = [[1.4, 0.15], [2.6, -0.2], [4.1, 0.1]].map(([s, th], k) => {
-    const sp = sprout(leafMat, barkMat, 0.9 + k * 0.15);
-    sp.position.copy(surface(s, th, -0.01).p);
-    sp.rotation.y = k * 1.3;
-    group.add(sp);
-    return sp;
-  });
 
   // ---- lumut: gerombolan gumpal pipih di punggung, menjuntai di sisi, menumpuk di pojok ujung
   const rand = mulberry32(808);
@@ -329,13 +280,11 @@ export function createLogDetail(parent) {
   sprigs.name = 'LogSprigs';
   const totals = { moss: placements.length, tufts: tuftList.length, sprigs: sprigList.length };
 
-  const materials = [...[...ends, stumpTop, stub].flatMap(e => e.userData.materials), leafMat, barkMat, mossMat, tuftMat, sprigMat];
+  const materials = [...[...ends, stumpTop].flatMap(e => e.userData.materials), mossMat, tuftMat, sprigMat];
   return {
     group,
     ends,
     stumpTop,
-    stub,
-    sprouts,
     moss,
     tufts,
     sprigs,

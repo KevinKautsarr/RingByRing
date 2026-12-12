@@ -54,12 +54,6 @@ test('the snapped end bristles with tall pointed shards of wood; the far end is 
   expect(sb.max.y - 0.36).toBeGreaterThan(0.25);
 });
 
-test('a little branch stub and two-leaf sprouts grow from the log', () => {
-  const det = createLogDetail(new THREE.Group());
-  expect(det.stub).toBeTruthy();
-  expect(det.sprouts.length).toBeGreaterThanOrEqual(2);
-});
-
 test('moss hugs the log, mostly on top, some down the sides and at the ends, and spreads as the habitat grows', () => {
   const det = createLogDetail(new THREE.Group());
   det.apply(1);
