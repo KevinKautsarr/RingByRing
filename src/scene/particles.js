@@ -1,3 +1,4 @@
+import { soilOpen } from '../core/soilPlug.js';
 import {
   AdditiveBlending, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4,
   MeshBasicMaterial, NormalBlending, Object3D, PlaneGeometry, Quaternion, RingGeometry, Vector3,
@@ -137,6 +138,7 @@ export function createParticles(scene, { max, camera = null }) {
     return [Math.cos(a) * r, Math.sin(a) * r, r];
   };
 
+  let soilGap = false;
   function updateRain(t) {
     const L = HEIGHT - RAIN_FLOOR;
     const gust = 1 + 0.25 * Math.sin(t * 0.7) + 0.1 * Math.sin(t * 2.3);
@@ -149,7 +151,8 @@ export function createParticles(scene, { max, camera = null }) {
       const k = Math.floor(u / L);
       const y = HEIGHT - (u - k * L);
       const [lx, lz, lr] = landing(i, k);
-      const onIsland = lr < ISLAND_R && !inCutaway(lx, lz);
+      // irisan depan hanya berlubang selama tanah terbelah (bab biji–tunas); setelah tertutup tetes memercik di sana juga
+      const onIsland = lr < ISLAND_R && !(soilGap && inCutaway(lx, lz));
       const g = onIsland ? islandY(lx, lz) : RAIN_FLOOR;
       // garis mengikuti arah jatuh (miring oleh angin); posisi bergeser ke hilir selama jatuh
       Y.set(vx, -sp, vz);
@@ -286,6 +289,7 @@ export function createParticles(scene, { max, camera = null }) {
       // hembusan musim gugur: separuh anggaran tambahan dipakai untuk daun yang luruh bersamaan
       mesh.count = next === 'leaf' && burstAt !== null ? Math.min(max, baseCount + burstN) : baseCount;
       wind = state.atmosphere?.wind ?? 0;
+      soilGap = soilOpen(state.chapter) > 0.05;
       if (next !== type) {
         material.map = next === 'rain' ? streak : spec?.dot ? dot : null;
         material.blending = next === 'firefly' ? AdditiveBlending : NormalBlending;

@@ -65,9 +65,6 @@ test('drops splash on the island when they land, and only in the rain', () => {
   for (let i = 0; i < p.splashes.count; i++) {
     const pos = posOf(p.splashes, i);
     expect(Math.hypot(pos.x, pos.z)).toBeLessThan(4);
-    // tidak di atas irisan depan pulau yang dipotong (tidak ada tanah di sana)
-    const deg = (Math.atan2(-pos.z, pos.x) * 180) / Math.PI;
-    expect(deg > -135 && deg < -45).toBe(false);
     expect(pos.y).toBeLessThan(0.1);
   }
   p.apply(stateAt('dingin', 0.5));

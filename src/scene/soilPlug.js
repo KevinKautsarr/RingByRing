@@ -78,7 +78,7 @@ function plugGrass(sideSign, count, seed) {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.sign(x) !== sideSign) continue;
     if (Math.abs(x) < 0.03 || z - Math.abs(x) < 0.03) continue; // jangan menembus belahan sebelah / dinding
-    out.push({ x, z, rotY: rand() * Math.PI * 2, scale: 0.8 + rand() * 0.5, h: 0.7 + rand() * 0.7, tint: rand() });
+    out.push({ x, z, rotY: rand() * Math.PI * 2, scale: (0.8 + rand() * 0.5) * 0.6, h: 0.7 + rand() * 0.7, tint: rand() });
   }
   return out;
 }
@@ -117,7 +117,7 @@ export function createSoilPlug(terrain, { motion = {}, grass = null, mossColor =
     const moss = mossInstances(deg => deg > p0 + 1 && deg < p1 - 1, 40, 31 + hi, body.moss);
     half.add(top, shell, ...walls, moss);
     if (grass) {
-      const pts = plugGrass(side, 150, 71 + hi);
+      const pts = plugGrass(side, 40, 71 + hi); // jarang, sama dengan sisa pulau
       const im = new InstancedMesh(grass.geometry, grass.material, pts.length);
       const d = new Object3D();
       const c = new Color();

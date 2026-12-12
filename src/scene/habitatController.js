@@ -63,7 +63,13 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
     return out.sort((a, b) => a.name.localeCompare(b.name));
   };
   const moss = byPrefix('Moss_');
-  const mushrooms = byPrefix('Mushroom_');
+  // dua jamur paling kiri di punggung batang (Mushroom_02 & _03) tidak dipakai
+  const DROPPED = ['Mushroom_02', 'Mushroom_03'];
+  const mushrooms = byPrefix('Mushroom_').filter(o => {
+    if (!DROPPED.includes(o.name)) return true;
+    o.visible = false;
+    return false;
+  });
 
   const beetle = critters.getObjectByName('Beetle');
   const snail = critters.getObjectByName('Snail');

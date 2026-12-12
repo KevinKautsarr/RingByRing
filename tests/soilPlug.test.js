@@ -70,3 +70,19 @@ function fakeTerrain() {
   terrain.add(ground, cut, under);
   return terrain;
 }
+
+test('grass on the wedge is as sparse and short as on the rest of the island', () => {
+  const grass = { geometry: new THREE.BoxGeometry(0.1, 0.3, 0.1), material: new THREE.MeshBasicMaterial() };
+  const plug = createSoilPlug(fakeTerrain(), { motion: { reducedMotion: false }, grass });
+  const ims = [];
+  plug.root.traverse(o => { if (o.name === "SoilPlugGrass") ims.push(o); });
+  expect(ims.length).toBe(2);
+  const m = new THREE.Matrix4(), s = new THREE.Vector3();
+  for (const im of ims) {
+    expect(im.count).toBeLessThanOrEqual(45);
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m); m.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
+      expect(s.x).toBeLessThan(0.85);
+    }
+  }
+});

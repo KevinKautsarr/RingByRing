@@ -67,3 +67,25 @@ test('shaking the tree in autumn sends an extra handful of leaves down at once',
   p.apply(s);
   expect(p.mesh.count).toBe(before);
 });
+
+test('in the storm the rain splashes on the front of the island too, once the soil has closed again', () => {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 3, 12);
+  const front = (state) => {
+    const p = createParticles(new THREE.Scene(), { max: 600, camera });
+    p.apply(state);
+    const m = new THREE.Matrix4(), v = new THREE.Vector3();
+    let n = 0;
+    for (let t = 1; t < 4; t += 0.05) {
+      p.update(0.05, t);
+      for (let i = 0; i < p.splashes.count; i++) {
+        p.splashes.getMatrixAt(i, m); v.setFromMatrixPosition(m);
+        const deg = (Math.atan2(-v.z, v.x) * 180) / Math.PI;
+        if (deg > -135 && deg < -45) n++;
+      }
+    }
+    return n;
+  };
+  expect(front(stateAt('tumbang', 0.5))).toBeGreaterThan(0);
+  expect(front(stateAt('biji', 0.6))).toBe(0); // tanah masih terbelah: tetes jatuh ke lubang
+});

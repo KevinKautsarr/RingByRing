@@ -178,3 +178,10 @@ test('a second tap while a resident is still acting is ignored, so the animation
   h.apply(s); h.update(20 + 3.7);          // aksi katak (3.6 s) selesai
   expect(h.poke('frog')).toBe(true);
 });
+
+test('the two mushrooms at the far left of the log are gone', () => {
+  const a = fakeHabitat();
+  createHabitatController(a).apply(stateAt('rumah', 0.9));
+  for (const n of ['Mushroom_02', 'Mushroom_03']) expect(a.log.getObjectByName(n).visible).toBe(false);
+  expect(a.log.getObjectByName('Mushroom_00').visible).toBe(true);
+});
