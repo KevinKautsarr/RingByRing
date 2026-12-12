@@ -2,7 +2,7 @@
 
 **Lingkar Waktu**: a 3D scrolling story about the life of a single tree, from seed to fallen log.
 
-**Live:** [ring-by-ring.vercel.app](https://ring-by-ring.vercel.app)
+**Live:** [ringbyring.vercel.app](https://ringbyring.vercel.app)
 
 ![The last chapter, Full Circle: the fallen trunk has become a home on the floating island, with mountains, rivers and a dragon in the distance](docs/images/full-circle.webp)
 
