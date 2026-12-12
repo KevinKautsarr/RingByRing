@@ -1,5 +1,6 @@
 import { createWorm } from './worm.js';
 import { cloudGeometry } from './cloudShape.js';
+import { bushGeometry } from './grassClumps.js';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry,
@@ -39,7 +40,7 @@ export const islandY = (x, z) => -0.3 * Math.min(1, (x * x + z * z) / 16);
  * Deterministik; dipakai juga oleh render gambar statis di Blender.
  */
 export function scatterLayout() {
-  const grass = scatterOnDisc({ count: 900, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
+  const grass = scatterOnDisc({ count: 700, radius: 3.85, minRadius: 0.4, seed: 11, excludeAngle: WEDGE, avoid: [{ x: 0.6, z: 1.2, r: 0.5 }] });
   const flowerCenters = scatterOnDisc({ count: 16, radius: 3.5, minRadius: 0.9, seed: 12, excludeAngle: WEDGE });
   const flowers = [];
   flowerCenters.forEach((c, k) => {
@@ -171,7 +172,22 @@ export function createEnvironment(scene, { environment }, motion) {
   // --- objek bernama
   const bushes = all('Bush_');
   const bushMat = bushes[0]?.material?.clone();
-  for (const b of bushes) if (bushMat) b.material = bushMat;
+  if (bushMat) Object.assign(bushMat, { vertexColors: true, flatShading: true });
+  bushes.forEach((b, k) => {
+    if (bushMat) b.material = bushMat;
+    if (!b.isMesh) return;
+    // ganti ikosahedron polos dengan gundukan gumpalan daun, dipaskan ke ukuran semak semula
+    b.geometry.computeBoundingBox();
+    const box = b.geometry.boundingBox;
+    const w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const geo = bushGeometry(k + 1);
+    geo.computeBoundingBox();
+    const gb = geo.boundingBox;
+    const f = w / Math.max(gb.max.x - gb.min.x, gb.max.z - gb.min.z);
+    geo.scale(f, f, f).translate(0, box.min.y, 0);
+    b.geometry.dispose?.();
+    b.geometry = geo;
+  });
   // Awan mengorbit DI LUAR lintasan kamera (kamera paling jauh ±10 dari pusat), dibesarkan agar
   // ukuran tampaknya tetap; masing-masing punya material sendiri agar bisa memudar bila terlalu dekat.
   const clouds = all('Cloud_').map((o, i) => {
@@ -249,7 +265,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
       if (bushMat) {
         tmp.set(palette.foliage).getHSL(hsl);
-        tmp.setHSL(hsl.h, hsl.s, Math.max(0, hsl.l - 0.05));
+        tmp.setHSL(hsl.h, hsl.s, Math.min(1, hsl.l + 0.06));
         bushMat.color.set(lerpHex('#' + tmp.getHexString(), SNOW, snowCover * 0.7));
       }
       const cloudColor = lerpHex(lerpHex(palette.skyBottom, '#ffffff', 0.1), STORM_CLOUD, state.sunMoonMix);
