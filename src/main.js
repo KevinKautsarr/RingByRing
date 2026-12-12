@@ -220,7 +220,7 @@ async function setup3d(assets, signal) {
   environment = createEnvironment(stage.scene, assets, motion);
   controllers.push(environment);
 
-  const particles = createParticles(stage.scene, { max: motion.maxParticles });
+  const particles = createParticles(stage.scene, { max: motion.maxParticles, camera: stage.camera });
   controllers.push(particles);
   animated.push(particles);
 
