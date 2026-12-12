@@ -84,3 +84,12 @@ test('a guest ignores taps until its reaction has finished', () => {
   g.update(12);
   expect(g.poke('owl')).toBe(true);
 });
+
+test('the hollow is already dark bark-brown while the woodpecker is still carving it, same as in winter', () => {
+  const g = createTreeGuests(new THREE.Group(), {});
+  g.apply(stateAt('gugur', 0.4));
+  const autumn = g.hollow.userData.rimMat.color.clone();
+  g.apply(stateAt('dingin', 0.5));
+  expect(autumn.getHexString()).toBe(g.hollow.userData.rimMat.color.getHexString());
+  expect(autumn.r + autumn.g + autumn.b).toBeLessThan(1);
+});

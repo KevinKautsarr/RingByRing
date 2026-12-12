@@ -29,6 +29,7 @@ import { createSoilPlug } from './scene/soilPlug.js';
 import { createIslandBody } from './scene/islandBody.js';
 import { createIslandFlora } from './scene/islandFlora.js';
 import { createTreeGuests } from './scene/treeGuests.js';
+import { createFlock } from './scene/flock.js';
 import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
 import { activeHotspots } from './core/hotspots.js';
@@ -315,6 +316,10 @@ async function setup3d(assets, signal) {
   const guests = createTreeGuests(island, { motion, trunk: assets.tree.getObjectByName('Trunk') });
   controllers.push(guests);
   animated.push({ update: (_dt, t) => guests.update(t) });
+  // kawanan burung berputar tinggi di atas pulau pada bab terakhir
+  const flock = createFlock(island, { count: 9, reducedMotion: motion.reducedMotion });
+  controllers.push(flock);
+  animated.push({ update: (_dt, t) => flock.update(t) });
   scene3d.guests = guests;
   for (const k of ['robin', 'squirrel', 'squirrelGround', 'owl', 'woodpecker']) anchors[k] = v => island.localToWorld(v.copy(guests.anchors[k]));
   controllers.push(particles);

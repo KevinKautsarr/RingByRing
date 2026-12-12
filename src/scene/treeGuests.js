@@ -48,7 +48,8 @@ export const carveProgress = l => smooth((l - 0.08) / 0.55);
 /** Pelatuk terbang pergi setelah lubang selesai. */
 const leaveOf = l => smooth((l - 0.66) / 0.12);
 const OWL_ROOST_SCALE = 1.4;
-const FRESH = new Color('#D2AE7E'), WEATHERED = new Color('#4E3524');
+// tepi lubang langsung cokelat gelap sewarna kulit kayu sejak mulai dipahat (tidak pucat seperti kayu baru)
+const RIM = new Color('#4E3524');
 
 function robin() {
   const g = new Group();
@@ -628,7 +629,7 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
       hol.position.set(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z);
       hol.quaternion.setFromEuler(new Euler(0, 0, a)).multiply(holeQ);
       hol.scale.setScalar(1.5 * (0.2 + 0.8 * carve));
-      hol.userData.rimMat.color.copy(FRESH).lerp(WEATHERED, id === 'gugur' ? 0 : 1);
+      hol.userData.rimMat.color.copy(RIM);
       place(now, false);
       // titik jangkar hotspot (ruang pulau → dunia oleh pemanggil)
       anchors.robin.copy(SPOTS.nest).add(new Vector3(0, 0.5, 0));
