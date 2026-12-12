@@ -165,3 +165,16 @@ test('a tapped frog leaps down to the ground and back onto the log', () => {
   h.apply(s); h.update(24);
   expect(frog.position.distanceTo(rest)).toBeLessThan(0.05);
 });
+
+test('a second tap while a resident is still acting is ignored, so the animation never restarts midway', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  const s = stateAt('rumah', 0.6);
+  h.apply(s); h.update(20);
+  expect(h.poke('frog')).toBe(true);
+  h.apply(s); h.update(21);
+  expect(h.poke('frog')).toBe(false);      // masih melompat-lompat
+  expect(h.poke('squirrel')).toBe(true);   // hewan lain tetap bisa disentuh
+  h.apply(s); h.update(20 + 3.7);          // aksi katak (3.6 s) selesai
+  expect(h.poke('frog')).toBe(true);
+});

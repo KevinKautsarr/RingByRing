@@ -1,7 +1,7 @@
 import { Group, Raycaster, Vector3 } from 'three';
 import { backOut, clamp01 } from '../core/easing.js';
 import { createResidents, LOG_SEEDLING_POS } from './residents.js';
-import { pokeOffset } from '../core/poke.js';
+import { pokeDuration, pokeOffset } from '../core/poke.js';
 import { actionPose, ACTION_DUR } from '../core/residentActions.js';
 
 // Garis atas batang tumbang (dari build_assets.py: pangkal (-0.45, 0.3, 0), arah (-1, -0.06, 0)).
@@ -157,6 +157,9 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
     /** Hewan penghuni disentuh: melompat sebentar. */
     poke(id) {
       if (!residents.list.some(r => r.id === id)) return false;
+      // selama aksi/lompatan masih berjalan, ketukan berikutnya diabaikan (tidak ada animasi terpotong)
+      const dur = (!motion.reducedMotion && ACTION_DUR[id]) || pokeDuration(id);
+      if (clock - (pokes[id] ?? -99) < dur) return false;
       pokes[id] = clock;
       return true;
     },

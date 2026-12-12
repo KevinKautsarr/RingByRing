@@ -73,3 +73,14 @@ test('the hollow falls with the tree and ends where the mouse lives in the log',
   // lubang batang tumbang, tempat tikus bersarang (residents.js HOLE)
   expect(g.hollow.position.distanceTo(new THREE.Vector3(-2.05, 0.1, 0.27))).toBeLessThan(0.15);
 });
+
+test('a guest ignores taps until its reaction has finished', () => {
+  const g = make();
+  g.apply(stateAt('dingin', 0.5));
+  g.update(10);
+  expect(g.poke('owl')).toBe(true);
+  g.update(10.5);
+  expect(g.poke('owl')).toBe(false);
+  g.update(12);
+  expect(g.poke('owl')).toBe(true);
+});

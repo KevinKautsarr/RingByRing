@@ -88,7 +88,8 @@ const scene3d = { tree: null, guests: null, habitat: null, particles: null, germ
 const anchors = {}; // nama → (Vector3) => Vector3 (posisi dunia)
 function runAction(action) {
   if (action === 'shake') { scene3d.tree?.shake(); scene3d.particles?.burst(); return; }
-  if (scene3d.guests?.poke(action)) return;
+  // tamu pohon lebih dulu; bila tamu itu masih bereaksi, ketukan diabaikan (bukan dialihkan)
+  if (scene3d.guests && action in scene3d.guests.objects) { scene3d.guests.poke(action); return; }
   scene3d.habitat?.poke(action);
 }
 const hotspots = createHotspots(ui, { onAction: runAction });

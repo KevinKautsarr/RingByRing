@@ -35,6 +35,11 @@ export const SPOTS = {
 const SEASON = {
   robin: ['semi'], squirrel: ['panas', 'gugur'], drey: ['panas', 'gugur', 'dingin'], owl: ['dingin'], woodpecker: ['gugur'],
 };
+/** Lama reaksi tiap tamu saat disentuh (detik): lompatan dan gerak tambahannya. */
+const REACT = {
+  robin: Math.max(pokeDuration('robin'), 1.6), squirrel: pokeDuration('squirrel'),
+  owl: pokeDuration('owl'), woodpecker: Math.max(pokeDuration('woodpecker'), 1.4),
+};
 const HOLLOW_FROM = ['gugur', 'dingin', 'tumbang', 'rumah']; // setelah dipahat, lubang tetap ada
 const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 /** Kemajuan memahat lubang selama musim gugur (0 → 1). */
@@ -341,6 +346,8 @@ export function createTreeGuests(island, { motion = {}, trunk = null } = {}) {
     visibleIds: () => Object.keys(guests).filter(id => (show[id] ?? 0) > 0.5),
     poke(id) {
       if (!(id in guests)) return false;
+      // reaksi (kicau, putar kepala, patukan) harus selesai dulu sebelum bisa disentuh lagi
+      if (now - (pokes[id] ?? -99) < REACT[id]) return false;
       pokes[id] = now;
       return true;
     },
