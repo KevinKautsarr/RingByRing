@@ -194,6 +194,12 @@ function ringEnd(R, seed) {
   return group;
 }
 
+/** Pertumbuhan satu gumpal (0–1): mulai pada `start` (dari rentang 0…1-ramp), selesai `ramp` kemudian. */
+const growK = (g, start, ramp) => {
+  const u = Math.min(1, Math.max(0, (g - start * (1 - ramp)) / ramp));
+  return u * u * (3 - 2 * u);
+};
+
 export function createLogDetail(parent) {
   const group = new Group();
   group.name = 'LogDetail';
@@ -222,11 +228,13 @@ export function createLogDetail(parent) {
   // ---- lumut: gerombolan gumpal pipih di punggung, menjuntai di sisi, menumpuk di pojok ujung
   const rand = mulberry32(808);
   const placements = [];
+  let patchId = 0;
   const patch = (s0, th0, n, spread) => {
+    const id = patchId++;
     for (let i = 0; i < n; i++) {
       const s = Math.min(LOG_AXIS.length - 0.03, Math.max(0.03, s0 + (rand() - 0.5) * spread));
       const th = th0 + (rand() - 0.5) * spread * 1.6;
-      placements.push({ s, th, size: 0.03 + rand() * 0.055, hang: Math.abs(th) > 0.95 });
+      placements.push({ s, th, size: 0.03 + rand() * 0.055, hang: Math.abs(th) > 0.95, id, near: Math.hypot(s - s0, th - th0) });
     }
   };
   for (let k = 0; k < 13; k++) patch(0.3 + rand() * 4.2, (rand() - 0.5) * 1.1, 6 + Math.floor(rand() * 6), 0.35);
@@ -244,10 +252,13 @@ export function createLogDetail(parent) {
     d.updateMatrix();
     return d.matrix.clone();
   });
-  // urut dari pangkal ke ujung: lumut menjalar menyusuri batang seiring waktu
-  const order = mossMatrices.map((_, i) => i).sort((a, b) => placements[a].s - placements[b].s);
-  order.forEach((idx, i) => {
-    moss.setMatrixAt(i, mossMatrices[idx]);
+  // urutan tumbuh: gerombolan muncul satu per satu di tempat acak; tiap gerombolan menyebar dari tengahnya
+  const patchRank = Array.from({ length: patchId }, () => rand());
+  const order = mossMatrices.map((_, i) => i)
+    .sort((a, b) => patchRank[placements[a].id] - patchRank[placements[b].id] || placements[a].near - placements[b].near);
+  const mossBase = order.map(idx => mossMatrices[idx]);
+  order.forEach((_, i) => {
+    moss.setMatrixAt(i, mossBase[i]);
     moss.setColorAt(i, c.setScalar(0.75 + rand() * 0.4));
   });
   moss.name = 'LogMoss';
@@ -280,6 +291,7 @@ export function createLogDetail(parent) {
   sprigs.name = 'LogSprigs';
   const totals = { moss: placements.length, tufts: tuftList.length, sprigs: sprigList.length };
 
+  const grown = new Matrix4(), gp = new Vector3(), gq = new Quaternion(), gs = new Vector3();
   const materials = [...[...ends, stumpTop].flatMap(e => e.userData.materials), mossMat, tuftMat, sprigMat];
   return {
     group,
@@ -292,7 +304,19 @@ export function createLogDetail(parent) {
     /** growth 0 → 1: lumut menjalar dulu, rumput & tunas menyusul. */
     apply(growth) {
       const g = Math.min(1, Math.max(0, growth));
-      moss.count = Math.round(totals.moss * Math.min(1, g * 1.4));
+      // tiap gumpal lumut menggembung pelan dari nol, bergiliran — hanya beberapa yang tumbuh bersamaan
+      const N = totals.moss, RAMP = 0.12;
+      let n = 0;
+      for (let i = 0; i < N; i++) {
+        const k = growK(g, i / N, RAMP);
+        if (k <= 0) break;
+        grown.copy(mossBase[i]);
+        grown.decompose(gp, gq, gs);
+        moss.setMatrixAt(i, grown.compose(gp, gq, gs.multiplyScalar(k)));
+        n = i + 1;
+      }
+      moss.count = n;
+      moss.instanceMatrix.needsUpdate = true;
       const late = Math.min(1, Math.max(0, (g - 0.35) / 0.6));
       tufts.count = Math.round(totals.tufts * late);
       sprigs.count = Math.round(totals.sprigs * late);

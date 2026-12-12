@@ -179,7 +179,8 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       log.visible = state.habitatVisible;
       setFade(state.habitatVisible ? state.logBlend : 1);
       staggered(moss, state.habitatGrowth);
-      detail.apply(state.habitatGrowth);
+      // lumut di batang menjalar pelan sepanjang bab New Home, satu gumpal demi satu
+      detail.apply(state.chapter.id === 'rumah' ? Math.min(1, Math.max(0, (state.chapter.local - 0.05) / 0.6)) : 0);
       staggered(mushrooms, state.habitatGrowth);
       newSeed.visible = state.habitatVisible && state.newSeedDrop > 0;
       newSeed.position.lerpVectors(SEED_FROM, SEED_TO, state.newSeedDrop * state.newSeedDrop);

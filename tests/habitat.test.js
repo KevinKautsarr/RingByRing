@@ -185,3 +185,14 @@ test('the two mushrooms at the far left of the log are gone', () => {
   for (const n of ['Mushroom_02', 'Mushroom_03']) expect(a.log.getObjectByName(n).visible).toBe(false);
   expect(a.log.getObjectByName('Mushroom_00').visible).toBe(true);
 });
+
+test('the moss on the log spreads slowly through New Home rather than all at once', () => {
+  const a = fakeHabitat();
+  const c = createHabitatController(a);
+  const m = a.log.getObjectByName('LogMoss');
+  c.apply(stateAt('rumah', 0.2));
+  const early = m.count;
+  c.apply(stateAt('rumah', 0.6));
+  expect(early).toBeLessThan(m.count * 0.6);
+  expect(m.count).toBeGreaterThan(0);
+});

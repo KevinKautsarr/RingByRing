@@ -82,3 +82,24 @@ test('moss hugs the log, mostly on top, some down the sides and at the ends, and
   expect(det.moss.count).toBeGreaterThan(0);
 });
 
+
+test('moss creeps over the log one clump at a time, each swelling slowly from nothing', () => {
+  const det = createLogDetail(new THREE.Group());
+  const sizes = () => {
+    const m = new THREE.Matrix4(), s = new THREE.Vector3(), out = [];
+    for (let i = 0; i < det.moss.count; i++) {
+      det.moss.getMatrixAt(i, m); m.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
+      out.push(s.length());
+    }
+    return out;
+  };
+  det.apply(1);
+  const full = sizes();
+  det.apply(0.5);
+  const half = sizes().map((v, i) => v / full[i]);
+  const grown = half.filter(k => k > 0.98).length, growing = half.filter(k => k > 0.02 && k < 0.98).length;
+  expect(grown).toBeGreaterThan(full.length * 0.3);
+  expect(grown).toBeLessThan(full.length * 0.7);
+  expect(growing).toBeGreaterThan(2); // a few are still swelling at any moment
+  expect(growing).toBeLessThan(full.length * 0.3); // not all at once
+});
