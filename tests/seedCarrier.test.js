@@ -37,3 +37,55 @@ test('wings do not flap under reduced motion', () => {
   c.update(1.234);
   expect(c.bird.rotation.z).toBe(before);
 });
+
+const wingUp = c => c.bird.userData.wings[0].shoulder.rotation.x;
+const tipOf = c => c.bird.userData.beakTip.getWorldPosition(new THREE.Vector3());
+
+test('the carrier is a real little bird: head with eyes and beak, body, fanned tail, two jointed wings, tucked feet', () => {
+  const { c } = make();
+  const u = c.bird.userData;
+  for (const k of ['body', 'head', 'beak', 'tail', 'beakTip']) expect(u[k]).toBeTruthy();
+  expect(u.eyes.length).toBe(2);
+  expect(u.feet.length).toBe(2);
+  expect(u.wings.length).toBe(2);
+  u.wings.forEach(w => { expect(w.shoulder).toBeTruthy(); expect(w.tip).toBeTruthy(); });
+});
+
+test('it flaps hard while climbing away and glides with wings held out on the swoop down', () => {
+  const range = l => {
+    const { c } = make();
+    c.apply(stateAt('intro', l));
+    const a = [];
+    for (let t = 0; t < 2; t += 0.02) { c.update(t); a.push(wingUp(c)); }
+    return Math.max(...a) - Math.min(...a);
+  };
+  expect(range(0.8)).toBeGreaterThan(0.9); // climbing: full wingbeats
+  expect(range(0.3)).toBeLessThan(0.3); // swooping: gliding
+});
+
+test('the downstroke is quicker than the upstroke, and the outer wing folds on the way up', () => {
+  const { c } = make();
+  c.apply(stateAt('intro', 0.8));
+  let down = 0, up = 0, foldUp = 0, foldDown = 0, prev;
+  for (let t = 0; t < 3; t += 0.005) {
+    c.update(t);
+    const w = c.bird.userData.wings[0];
+    const a = -w.shoulder.rotation.x; // + = wing raised
+    if (prev !== undefined) {
+      const fold = Math.abs(w.tip.rotation.y);
+      if (a < prev) { down++; foldDown += fold; } else { up++; foldUp += fold; }
+    }
+    prev = a;
+  }
+  expect(down).toBeLessThan(up);
+  expect(foldUp / up).toBeGreaterThan(foldDown / down);
+});
+
+test('the seed stays held at the tip of the beak through every wingbeat', () => {
+  const { c, seed } = make();
+  c.apply(stateAt('intro', 0.3));
+  for (let t = 0; t < 1; t += 0.07) {
+    c.update(t);
+    expect(seed.position.distanceTo(tipOf(c))).toBeLessThan(0.01);
+  }
+});

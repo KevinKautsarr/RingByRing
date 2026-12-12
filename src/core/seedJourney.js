@@ -8,7 +8,7 @@ export const LAND = [0, 0.02, 0.15];
 
 const FLY_START = 0.08; // l intro saat burung mulai terlihat
 const FLY_END = 0.95;
-const RELEASE_U = 0.5; // posisi lintasan (0–1) saat biji dilepas
+export const RELEASE_U = 0.5; // posisi lintasan (0–1) saat biji dilepas
 const FALL = 0.14; // durasi jatuh dalam l intro
 // ujung paruh model Bird (build_assets.py: (0.18, 0.13)) × skala burung pembawa 2.4, sedikit di bawahnya
 export const BEAK = [0.39, 0.3];
