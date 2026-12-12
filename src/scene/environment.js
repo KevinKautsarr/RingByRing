@@ -1,9 +1,10 @@
 import { createWorm } from './worm.js';
+import { createArchipelago } from './archipelago.js';
 import { cloudGeometry } from './cloudShape.js';
 import { bushGeometry } from './grassClumps.js';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry,
+  MeshStandardMaterial, Object3D, SphereGeometry,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -219,14 +220,9 @@ export function createEnvironment(scene, { environment }, motion) {
   // batu-batu kecil yang melayang di sekitar pulau tidak dipakai lagi
   for (const o of all('FloatRock_')) o.visible = false;
   const rocks = [];
-  // Pulau jauh: didorong lebih jauh dan diwarnai mendekati langit agar tampak samar.
-  const far = all('FarIsland_');
-  const farMat = far[0]?.material?.clone();
-  for (const f of far) {
-    f.position.multiplyScalar(1.3);
-    f.castShadow = false;
-    if (farMat) f.material = farMat;
-  }
+  // Pulau jauh lama diganti kepulauan prosedural: puluhan pulau melayang di segala arah, pudar oleh kabut langit
+  for (const f of all('FarIsland_')) f.visible = false;
+  const archipelago = createArchipelago(scene);
   const underground = [...all('OldRoot_'), ...all('BuriedStone_')].filter(Boolean);
   // cacing GLB lama diganti cacing prosedural yang merayap secara peristaltik
   const glbWorm = find('Worm');
@@ -235,9 +231,10 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- lautan awan di bawah pulau (pudar oleh fog)
   const seaMat = new MeshBasicMaterial({ color: '#ffffff', fog: true });
-  const sea = new Mesh(new PlaneGeometry(120, 120), seaMat);
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -6;
+  // puncak sebuah dunia kecil yang bulat: permukaannya melengkung menjauh, jadi garis cakrawala ikut melengkung
+  const WORLD_R = 70;
+  const sea = new Mesh(new SphereGeometry(WORLD_R, 128, 48, 0, Math.PI * 2, 0, Math.PI / 2), seaMat);
+  sea.position.y = -6 - WORLD_R;
   sea.name = 'CloudSea';
   scene.add(sea);
 
@@ -247,12 +244,13 @@ export function createEnvironment(scene, { environment }, motion) {
 
   return {
     groups: { grass, flowers, pebbles, sea, litter },
+    archipelago,
     worm,
     flowerCenters: centers.map(c => ({ x: c.x, z: c.z })),
     apply(state) {
       const { palette, snowCover } = state;
       grass.material.color.set(lerpHex(lerpHex(palette.ground, '#1F2A24', 0.12), SNOW, snowCover));
-      if (farMat) farMat.color.set(lerpHex(palette.skyBottom, '#5A5048', 0.3));
+      archipelago.apply(state);
 
       litter.count = Math.round(state.leafLitter * LITTER);
 

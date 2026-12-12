@@ -152,3 +152,14 @@ test('no small rocks float around the island', () => {
   createEnvironment(new THREE.Scene(), assets, desktopMotion);
   for (let i = 0; i < 5; i++) expect(assets.environment.getObjectByName(`FloatRock_0${i}`)?.visible ?? false).toBe(false);
 });
+
+test('the sea of clouds is the curved top of a small round world, so the horizon bends', () => {
+  const scene = new THREE.Scene();
+  createEnvironment(scene, fakeEnvAssets(), desktopMotion);
+  const sea = scene.getObjectByName('CloudSea');
+  sea.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(sea);
+  expect(box.max.y).toBeCloseTo(-6, 1); // the top, right under the island
+  // far out it has dropped away well below its top: the surface curves
+  expect(box.min.y).toBeLessThan(-30);
+});
