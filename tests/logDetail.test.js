@@ -7,27 +7,57 @@ const axisDist = p => {
   return { s, d: rel.addScaledVector(LOG_AXIS.dir, -s).length() };
 };
 
-test('both log ends are broken: a jagged, splintered face instead of a flat cut', () => {
+const alongOut = (end, k) => {
+  end.updateMatrixWorld(true);
+  const out = k === 0 ? LOG_AXIS.dir.clone().negate() : LOG_AXIS.dir.clone();
+  const tip = k === 0 ? LOG_AXIS.base : LOG_AXIS.base.clone().addScaledVector(LOG_AXIS.dir, LOG_AXIS.length);
+  let minA = Infinity, maxA = -Infinity, n = 0;
+  end.traverse(o => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      const a = v.sub(tip).dot(out);
+      minA = Math.min(minA, a); maxA = Math.max(maxA, a); n++;
+    }
+  });
+  return { minA, maxA, n };
+};
+
+test('the snapped end bristles with tall pointed shards of wood; the far end is rounded and shows its rings', () => {
   const det = createLogDetail(new THREE.Group());
   expect(det.ends.length).toBe(2);
-  det.ends.forEach((end, k) => {
-    end.updateMatrixWorld(true);
-    const out = k === 0 ? LOG_AXIS.dir.clone().negate() : LOG_AXIS.dir.clone();
-    const tip = k === 0 ? LOG_AXIS.base : LOG_AXIS.base.clone().addScaledVector(LOG_AXIS.dir, LOG_AXIS.length);
-    let minA = Infinity, maxA = -Infinity, n = 0;
-    end.traverse(o => {
-      if (!o.isMesh) return;
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-        const a = v.sub(tip).dot(out);
-        minA = Math.min(minA, a); maxA = Math.max(maxA, a); n++;
-      }
-    });
-    expect(n).toBeGreaterThan(60);
-    expect(minA).toBeGreaterThan(-0.05); // starts at the old cut face
-    expect(maxA).toBeGreaterThan(0.15); // splinters stick out well beyond it
-  });
+  const snapped = alongOut(det.ends[0], 0);
+  expect(snapped.n).toBeGreaterThan(60);
+  expect(snapped.minA).toBeGreaterThan(-0.05);
+  expect(snapped.maxA).toBeGreaterThan(0.25);
+  const far = alongOut(det.ends[1], 1);
+  expect(far.minA).toBeGreaterThan(-0.05);
+  expect(far.maxA).toBeLessThan(0.1);
+  // growth rings: light and dark bands alternate going inward
+  const face = det.ends[1].children[0];
+  const p = face.geometry.attributes.position, c = face.geometry.attributes.color;
+  const band = Array(6).fill(0).map(() => [0, 0]);
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getX(i), p.getY(i)) / 0.28;
+    if (r > 0.95) continue;
+    const b = Math.min(5, Math.floor(r * 6));
+    band[b][0] += c.getX(i) + c.getY(i) + c.getZ(i); band[b][1]++;
+  }
+  const l = band.filter(b => b[1]).map(b => b[0] / b[1]);
+  let flips = 0;
+  for (let i = 2; i < l.length; i++) if (Math.sign(l[i] - l[i - 1]) !== Math.sign(l[i - 1] - l[i - 2])) flips++;
+  expect(flips).toBeGreaterThanOrEqual(1);
+  // the stump answers the log's break with its own shards
+  det.stumpTop.updateMatrixWorld(true);
+  const sb = new THREE.Box3().setFromObject(det.stumpTop);
+  expect(sb.max.y - 0.36).toBeGreaterThan(0.25);
+});
+
+test('a little branch stub and two-leaf sprouts grow from the log', () => {
+  const det = createLogDetail(new THREE.Group());
+  expect(det.stub).toBeTruthy();
+  expect(det.sprouts.length).toBeGreaterThanOrEqual(2);
 });
 
 test('moss hugs the log, mostly on top, some down the sides and at the ends, and spreads as the habitat grows', () => {
@@ -57,3 +87,4 @@ test('moss hugs the log, mostly on top, some down the sides and at the ends, and
   det.apply(0.5);
   expect(det.moss.count).toBeGreaterThan(0);
 });
+

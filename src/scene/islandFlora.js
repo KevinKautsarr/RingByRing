@@ -97,7 +97,7 @@ export function floraLayout() {
   // rumpun rumput tinggi: lebih dari separuh merimbun di kaki batu, sisanya tersebar
   const clumps = [];
   guard = 0;
-  while (clumps.length < 34 && guard++ < 6000) {
+  while (clumps.length < 20 && guard++ < 6000) {
     const atRock = clumps.length % 5 < 3;
     let x, z;
     if (atRock) {
@@ -116,7 +116,7 @@ export function floraLayout() {
   const plants = [];
   guard = 0;
   let patches = 0;
-  while (patches < 16 && guard++ < 4000) {
+  while (patches < 9 && guard++ < 4000) {
     const a = rand() * Math.PI * 2, r = 1.55 + Math.sqrt(rand()) * 2.2;
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     if (!clear(cx, cz) || !far({ x: cx, z: cz }, trees, 0.45)) continue;

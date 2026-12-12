@@ -36,7 +36,7 @@ test('seed heads are thin stalks topped with grains; rocks are lumpy, not plain 
 
 test('clumps gather at the feet of the boulders and stay clear of the cut and the fallen log', () => {
   const { clumps, boulders, rocks } = floraLayout();
-  expect(clumps.length).toBeGreaterThanOrEqual(30);
+  expect(clumps.length).toBeGreaterThanOrEqual(18);
   expect(rocks.length).toBeGreaterThan(boulders.length * 2); // each boulder has smaller stones around it
   for (const p of clumps) {
     expect(inCut(deg(p))).toBe(false);
@@ -92,7 +92,7 @@ test('the island mixes plant kinds instead of carpeting it with one grass', () =
   const { plants } = floraLayout();
   const kinds = new Set(plants.map(p => p.kind));
   expect([...kinds].sort()).toEqual(['broadleaf', 'palm', 'sprig', 'sword']);
-  for (const k of kinds) expect(plants.filter(p => p.kind === k).length).toBeGreaterThanOrEqual(6);
+  for (const k of kinds) expect(plants.filter(p => p.kind === k).length).toBeGreaterThanOrEqual(3);
   for (const p of plants) {
     expect(inCut(deg(p))).toBe(false);
     if (p.x < 0) expect(Math.abs(p.z)).toBeGreaterThan(0.85);
