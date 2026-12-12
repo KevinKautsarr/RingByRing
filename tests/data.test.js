@@ -14,8 +14,8 @@ test('every chapter has a full palette', () => {
     .toEqual(['accent', 'foliage', 'ground', 'skyBottom', 'skyTop']);
   expect(palettes.chapters.panas.foliage).toBe('#3F7D3A');
 });
-test('camera keys sorted, 12 keys (incl. resident tour), last is the closing shot', () => {
-  expect(keys).toHaveLength(12);
+test('camera keys sorted, 14 keys (incl. sprout, sapling and resident tour), last is the closing shot', () => {
+  expect(keys).toHaveLength(14);
   expect(keys.map(k => k.at)).toEqual([...keys.map(k => k.at)].sort((a, b) => a - b));
   expect(keys.at(-1).at).toBe(1);
   expect(keys.at(-1).id).toBe('akhir');

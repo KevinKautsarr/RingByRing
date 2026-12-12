@@ -1,3 +1,4 @@
+import { createWorm } from './worm.js';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry,
@@ -198,9 +199,11 @@ export function createEnvironment(scene, { environment }, motion) {
     f.castShadow = false;
     if (farMat) f.material = farMat;
   }
-  const underground = [...all('OldRoot_'), ...all('BuriedStone_'), find('Worm')].filter(Boolean);
-  const worm = find('Worm');
-  const wormX = worm ? worm.position.x : 0;
+  const underground = [...all('OldRoot_'), ...all('BuriedStone_')].filter(Boolean);
+  // cacing GLB lama diganti cacing prosedural yang merayap secara peristaltik
+  const glbWorm = find('Worm');
+  if (glbWorm) glbWorm.visible = false;
+  const worm = createWorm(environment, motion);
 
   // --- lautan awan di bawah pulau (pudar oleh fog)
   const seaMat = new MeshBasicMaterial({ color: '#ffffff', fog: true });
@@ -216,6 +219,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
   return {
     groups: { grass, flowers, pebbles, sea, litter },
+    worm,
     flowerCenters: centers.map(c => ({ x: c.x, z: c.z })),
     apply(state) {
       const { palette, snowCover } = state;
@@ -243,6 +247,7 @@ export function createEnvironment(scene, { environment }, motion) {
       for (const c of clouds) c.o.material?.color?.set(cloudColor);
       seaMat.color.set(lerpHex(palette.skyBottom, '#ffffff', 0.15));
       for (const o of underground) o.visible = state.undergroundDetail > 0.01;
+      worm.root.visible = state.undergroundDetail > 0.01;
       wind = state.atmosphere.wind;
     },
     /** Gerak berbasis waktu: awan, batu melayang, cacing. */
@@ -273,7 +278,7 @@ export function createEnvironment(scene, { environment }, motion) {
         r.o.position.set(Math.cos(a) * r.r, r.y + Math.sin(t * 0.5 + r.a) * 0.1, Math.sin(a) * r.r);
         r.o.rotation.y = t * 0.2 + r.a;
       }
-      if (worm && !motion.reducedMotion) worm.position.x = wormX + Math.sin(t * 0.6) * 0.1;
+      worm.update(t);
     },
     get wind() { return wind; },
   };

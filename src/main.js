@@ -24,6 +24,8 @@ import { createScrollHint } from './ui/scrollHint.js';
 import { createCurtain, createRestartButton, runRestart } from './ui/restartButton.js';
 import { createLightningBolt } from './scene/lightningBolt.js';
 import { createSeedCarrier } from './scene/seedCarrier.js';
+import { createGermination } from './scene/germination.js';
+import { createSoilPlug } from './scene/soilPlug.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
 history.scrollRestoration = 'auto';
@@ -213,12 +215,20 @@ async function setup3d(assets, signal) {
     animated.push({ update: (_dt, t) => carrier.update(t) });
   }
   animated.push({ update: (_dt, t) => tree.update(t) });
+  // biji & kecambah prosedural (setelah treeController & burung, agar pose tahapnya yang berlaku)
+  const germination = createGermination({ seed: assets.seed, sprout: assets.sprout, tree: assets.tree, motion });
+  controllers.push(germination);
+  animated.push({ update: (_dt, t) => germination.update(t) });
   assets.tree.traverse(o => {
     if (o.isMesh && o.name.startsWith('Leaves_')) applyWind(o.material, { amplitude: 0.03, kind: 'leaves' });
   });
 
   environment = createEnvironment(stage.scene, assets, motion);
   controllers.push(environment);
+  // irisan tanah: tertutup saat burung datang, terbelah untuk biji, menutup lagi saat tunas menjadi pohon
+  const soilPlug = createSoilPlug(assets.terrain, { motion, grass: environment.groups.grass });
+  island.add(soilPlug.root);
+  controllers.push(soilPlug);
 
   const particles = createParticles(stage.scene, { max: motion.maxParticles, camera: stage.camera });
   controllers.push(particles);

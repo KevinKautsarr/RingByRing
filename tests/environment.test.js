@@ -71,9 +71,10 @@ test('flowers follow flowerScale, underground follows chapter', () => {
   env.apply(stateAt('panas', 0.5));
   expect(env.groups.flowers.visible).toBe(true);
   env.apply(stateAt('biji', 0.5));
-  expect(assets.environment.getObjectByName('Worm').visible).toBe(true);
+  expect(env.worm.root.visible).toBe(true);
+  expect(assets.environment.getObjectByName('Worm').visible).toBe(false); // diganti cacing prosedural
   env.apply(stateAt('semi', 0.5));
-  expect(assets.environment.getObjectByName('Worm').visible).toBe(false);
+  expect(env.worm.root.visible).toBe(false);
 });
 test('apply is history-independent', () => {
   const a = fakeEnvAssets(), b = fakeEnvAssets();
