@@ -108,3 +108,34 @@ test('far-off weather follows ours: rain veils in the storm, snow veils in winte
   expect(veil('tumbang')).toBeGreaterThan(0.1);
   expect(veil('dingin')).toBeGreaterThan(0.1);
 });
+
+test('the rivers are tidy: smooth broad bends, no crossings, tributaries thin at their springs and wider downstream', () => {
+  const { rivers } = riverNetwork();
+  // smooth: no sharp kinks between neighbouring segments
+  for (const r of rivers) {
+    for (let i = 2; i < r.length; i++) {
+      const a = Math.atan2(r[i].y - r[i - 1].y, r[i].x - r[i - 1].x), b = Math.atan2(r[i - 1].y - r[i - 2].y, r[i - 1].x - r[i - 2].x);
+      expect(Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))).toBeLessThan(0.3);
+    }
+  }
+  // no river crosses another (touching where a tributary joins is fine)
+  const cross = (p, q, r, s) => {
+    const d = (q.x - p.x) * (s.y - r.y) - (q.y - p.y) * (s.x - r.x);
+    if (Math.abs(d) < 1e-12) return false;
+    const t = ((r.x - p.x) * (s.y - r.y) - (r.y - p.y) * (s.x - r.x)) / d;
+    const u = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d;
+    return t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999;
+  };
+  let crossings = 0;
+  for (let a = 0; a < rivers.length; a++) for (let b = a + 1; b < rivers.length; b++) {
+    const A = rivers[a], B = rivers[b];
+    for (let i = 1; i < A.length - 2; i++) for (let j = 1; j < B.length - 2; j++) if (cross(A[i - 1], A[i], B[j - 1], B[j])) crossings++;
+  }
+  expect(crossings).toBe(0);
+  // widths: the main river is the widest; each tributary swells from a thin spring
+  const main = rivers[0];
+  for (const r of rivers.slice(1)) {
+    expect(r[0].w).toBeLessThan(r[r.length - 1].w);
+    expect(Math.max(...r.map(p => p.w))).toBeLessThanOrEqual(Math.max(...main.map(p => p.w)));
+  }
+});

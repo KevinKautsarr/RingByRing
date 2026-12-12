@@ -75,34 +75,49 @@ export function riverNetwork(seed = 77) {
     { x: 0.32, y: 0.3, rx: 0.045, ry: 0.032, rot: 0.9 },
   ];
   const edge = (k, a) => ({ x: k.x + Math.cos(a) * k.rx * 0.95, y: k.y + Math.sin(a) * k.ry * 0.95 });
-  /** Jalan berkelok; bila ada `target`, arah perlahan dibelokkan menuju titik itu (muara). */
-  const walk = (start, h0, { target = null, steps = 400 } = {}) => {
-    let { x, y } = start, h = h0;
-    const amp = 0.4 + rand() * 0.25, f = 0.16 + rand() * 0.08, ph = rand() * 6;
-    const pts = [{ x, y }];
-    for (let i = 0; i < steps; i++) {
-      h += amp * Math.sin(i * f + ph) * 0.35;
-      if (target) {
-        const want = Math.atan2(target.y - y, target.x - x);
-        const d = Math.atan2(Math.sin(want - h), Math.cos(want - h));
-        h += d * 0.14;
+  /** Kurva Catmull-Rom halus melalui titik kendali; lebar `w0 → w1` mengikuti panjang aliran. */
+  const spline = (ctrl, w0, w1, per = 14) => {
+    const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]];
+    const out = [];
+    for (let k = 1; k < P.length - 2; k++) {
+      const [p0, p1, p2, p3] = [P[k - 1], P[k], P[k + 1], P[k + 2]];
+      for (let i = 0; i < per; i++) {
+        const t = i / per, t2 = t * t, t3 = t2 * t;
+        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
       }
-      x += Math.cos(h) * 0.007;
-      y += Math.sin(h) * 0.007;
-      pts.push({ x, y });
-      if (target && Math.hypot(target.x - x, target.y - y) < 0.012) { pts.push({ ...target }); break; }
-      if (!target && Math.hypot(x, y) > 0.97) break;
     }
-    return pts;
+    out.push({ ...ctrl[ctrl.length - 1] });
+    out.forEach((q, i) => { const u = i / (out.length - 1); q.w = w0 + (w1 - w0) * u * u * (3 - 2 * u); });
+    return out;
   };
-  const main = walk(edge(lakes[0], -2.6), -2.6);
+  // sungai utama: keluar dari danau besar, berkelok lebar & tenang sampai ke tepi dunia
+  const ctrl = [edge(lakes[0], -2.6)];
+  let h = -2.6;
+  const ph = rand() * 6;
+  for (let k = 0; ctrl.length < 40; k++) {
+    const q = ctrl[ctrl.length - 1];
+    if (Math.hypot(q.x, q.y) > 1.02) break;
+    const dir = h + 0.5 * Math.sin(k * 1.15 + ph);
+    ctrl.push({ x: q.x + Math.cos(dir) * 0.1, y: q.y + Math.sin(dir) * 0.1 });
+  }
+  const main = spline(ctrl, 1, 1.45);
   const rivers = [main];
-  // dari danau kecil ke sungai utama, dari danau ketiga ke danau besar
-  rivers.push(walk(edge(lakes[1], -0.9), -0.9, { target: main[Math.floor(main.length * 0.45)] }));
-  rivers.push(walk(edge(lakes[2], -2.4), -2.4, { target: edge(lakes[0], 0.6) }));
-  // anak-anak sungai turun dari kaki pegunungan menuju sungai utama
-  for (const [sx, sy, k] of [[-0.15, -0.62, 0.6], [0.5, -0.4, 0.3], [-0.62, -0.2, 0.8]]) {
-    rivers.push(walk({ x: sx, y: sy }, Math.atan2(-sy, -sx), { target: main[Math.floor(main.length * k)] }));
+  // anak sungai: dari mata air (tipis) melengkung sekali lalu menyatu searah arus sungai utama
+  const join = (start, w0, w1, bend) => {
+    let best = 0, bd = Infinity;
+    main.forEach((q, i) => { const d = Math.hypot(q.x - start.x, q.y - start.y); if (i > 8 && d < bd) { bd = d; best = i; } });
+    const j = Math.min(main.length - 3, best + 10);
+    const J = main[j], tx = main[j + 1].x - main[j - 1].x, ty = main[j + 1].y - main[j - 1].y, tl = Math.hypot(tx, ty);
+    const pre = { x: J.x - (tx / tl) * 0.06 + (start.x - J.x) * 0.12, y: J.y - (ty / tl) * 0.06 + (start.y - J.y) * 0.12 };
+    const nx = -(pre.y - start.y), ny = pre.x - start.x, nl = Math.hypot(nx, ny) || 1;
+    const mid = (u, o) => ({ x: start.x + (pre.x - start.x) * u + (nx / nl) * o, y: start.y + (pre.y - start.y) * u + (ny / nl) * o });
+    return spline([start, mid(0.35, bend), mid(0.7, -bend * 0.6), pre, { x: J.x, y: J.y }], w0, w1);
+  };
+  rivers.push(join(edge(lakes[1], -1.2), 0.5, 0.75, 0.07)); // keluar dari danau kecil
+  rivers.push(spline([edge(lakes[2], -2.5), { x: 0.22, y: 0.16 }, edge(lakes[0], 0.75)], 0.4, 0.55)); // danau ke danau
+  for (const [a, bend] of [[1.75, 0.11], [-0.9, -0.11], [2.7, 0.1]]) {
+    rivers.push(join({ x: Math.cos(a) * 0.66, y: Math.sin(a) * 0.66 }, 0.22, 0.7, bend)); // dari kaki pegunungan
   }
   return { rivers, lakes };
 }
@@ -149,7 +164,17 @@ function toTexture(c) {
 }
 const SIZE = 2048;
 const px = p => [((p.x + 1) / 2) * SIZE, ((p.y + 1) / 2) * SIZE];
-const stroke = (g, r) => { g.beginPath(); r.forEach((p, i) => (i ? g.lineTo(...px(p)) : g.moveTo(...px(p)))); g.stroke(); };
+/** Garis sungai dengan lebar berubah (tipis di mata air, lebar ke hilir); `base` = lebar piksel pada w = 1. */
+const stroke = (g, r, base) => {
+  g.lineCap = g.lineJoin = 'round';
+  for (let i = 1; i < r.length; i++) {
+    g.lineWidth = base * (r[i].w ?? 1);
+    g.beginPath();
+    g.moveTo(...px(r[i - 1]));
+    g.lineTo(...px(r[i]));
+    g.stroke();
+  }
+};
 
 /**
  * Corak hutan dalam abu-abu (diwarnai material sesuai musim): tajuk berbintik, petak padang terang,
@@ -190,8 +215,7 @@ function forestTexture(seed) {
   g.lineCap = g.lineJoin = 'round';
   g.globalAlpha = 0.45;
   g.strokeStyle = '#5E5E5E';
-  g.lineWidth = 34;
-  network().rivers.forEach(r => stroke(g, r));
+  network().rivers.forEach(r => stroke(g, r, 30));
   // tepi danau juga berhutan lebat
   g.fillStyle = '#5E5E5E';
   for (const k of network().lakes) { lakeShape(g, k, 0.035); g.fill(); }
@@ -207,8 +231,7 @@ function riverTexture() {
   g.lineCap = g.lineJoin = 'round';
   for (const [w, col] of [[16, '#CDBF98'], [11, '#4F98BC'], [4, '#CFE6EE']]) {
     g.strokeStyle = col;
-    g.lineWidth = w;
-    network().rivers.forEach(r => stroke(g, r));
+    network().rivers.forEach(r => stroke(g, r, w));
   }
   // danau: pantai pasir tipis, air biru tua di tengah, lebih terang di tepi (seperti foto acuan)
   for (const k of network().lakes) {
