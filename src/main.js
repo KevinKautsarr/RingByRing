@@ -10,6 +10,7 @@ import { createTreeController } from './scene/treeController.js';
 import { createHabitatController } from './scene/habitatController.js';
 import { createParticles } from './scene/particles.js';
 import { createEnvironment } from './scene/environment.js';
+import { createDragon } from './scene/dragon.js';
 import { createSky } from './scene/sky.js';
 import { createFauna } from './scene/fauna.js';
 import { createAmbient } from './scene/ambient.js';
@@ -147,6 +148,7 @@ if (motion.parallax) {
 }
 
 let debug = null;
+let dragonRef = null;
 let island = null;
 let environment = null;
 const controllers = [];
@@ -328,6 +330,11 @@ async function setup3d(assets, signal) {
   });
   controllers.push(lowFlock);
   animated.push({ update: (_dt, t) => lowFlock.update(t) });
+  // naga yang menjelajah langit: mengitari pulau, melintasi pegunungan & pulau-pulau jauh
+  const dragon = createDragon(stage.scene, { seed: 7, reducedMotion: motion.reducedMotion });
+  controllers.push(dragon);
+  animated.push({ update: (dt, t) => dragon.update(dt, t) });
+  dragonRef = dragon;
   // kawanan-kawanan kecil nun jauh yang berputar mengitari gunung api, tebing batu & perbukitan
   const peaks = environment.lowlands.mountains;
   const around = kind => peaks.filter(m => m.userData.kind === kind);
@@ -375,7 +382,7 @@ async function setup3d(assets, signal) {
       targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
-    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; } };
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; } };
   }
 
   scroll.refresh();
