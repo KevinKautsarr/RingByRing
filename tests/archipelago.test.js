@@ -96,3 +96,19 @@ test('the other islands share our seasons: autumn colours, snow in winter', () =
   const sum = c => c.r + c.g + c.b;
   expect(sum(winter.top)).toBeGreaterThan(sum(summer.top) + 0.4);
 });
+
+test('a second, far tier of islands: scattered, some clustered, high and low, near the mountains, fading to silhouettes', () => {
+  const a = createArchipelago(new THREE.Group());
+  const d = a.distant;
+  expect(d.length).toBeGreaterThanOrEqual(12);
+  const rs = d.map(i => Math.hypot(i.position.x, i.position.z));
+  expect(Math.min(...rs)).toBeGreaterThan(60);
+  expect(Math.max(...rs)).toBeGreaterThan(140);
+  const ys = d.map(i => i.position.y);
+  expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(25);
+  for (const i of d) expect(i.userData.haze).toBeGreaterThan(0.6);
+  const close = d.filter((i, k) => d.some((j, m) => m !== k && i.position.distanceTo(j.position) < 14));
+  expect(close.length).toBeGreaterThanOrEqual(4);
+  const sizes = d.map(i => i.userData.size);
+  expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(3);
+});

@@ -15,7 +15,6 @@ const FAR = new Vector3(-1, 0.3, -0.6).normalize().multiplyScalar(30);
 const RADIUS = 31;
 const HEIGHT = 3.8;
 const PERIOD = 150; // detik untuk satu putaran penuh
-const ang = t => -((t + 20) / PERIOD) * Math.PI * 2; // searah jarum jam dilihat dari atas
 
 /** 1 = mengepak, 0 = meluncur dengan sayap terbentang. Kawanan berirama hampir serempak. */
 export function flapAmount(i, t) {
@@ -25,12 +24,6 @@ export function flapAmount(i, t) {
   return sm(ph / 0.35) * (1 - sm((ph - on) / 0.45));
 }
 
-/** Pusat kawanan: mengitari pulau dengan kecepatan tetap, naik-turun sangat halus. */
-function centre(t, out) {
-  const a = ang(t);
-  out.set(Math.cos(a) * RADIUS, HEIGHT + 0.6 * Math.sin(a * 2) + 0.25 * Math.sin(t * 0.25), Math.sin(a) * RADIUS);
-  return out;
-}
 
 /** Sayap dua ruas: bagian dalam lebar, ujung meruncing dan menyapu ke belakang (bisa menekuk saat mengepak). */
 function wing(mat, s) {
@@ -82,14 +75,29 @@ function birdMesh(mat) {
   return g;
 }
 
-export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
+/**
+ * Kawanan burung yang terbang melingkar dalam formasi V.
+ * Opsi: `radius`, `height` (y pusat), `period` (detik/putaran), `dir` (1 = searah jarum jam dari atas),
+ * `centre` ([x, z] pusat lingkaran), `visibleIn(state)` (kapan tampak), `arriveIn(state)` (0–1: datang dari jauh), `scale`, `opacity`.
+ */
+export function createFlock(parent, {
+  count = 9, reducedMotion = false, radius = RADIUS, height = HEIGHT, period = PERIOD, dir = 1, phase = 20,
+  visibleIn = st => st.chapter.id === 'rumah', arriveIn = st => sm((st.chapter.local - 0.3) / 0.35),
+  scale = 1.25, opacity = 0.5, name = 'Flock', centre: [cx, cz] = [0, 0],
+} = {}) {
+  const ang = t => -dir * ((t + phase) / period) * Math.PI * 2;
+  /** Pusat kawanan: mengitari pulau dengan kecepatan tetap, naik-turun sangat halus. */
+  const centre = (t, out) => {
+    const a = ang(t);
+    return out.set(cx + Math.cos(a) * radius, height + 0.6 * Math.sin(a * 2) + 0.25 * Math.sin(t * 0.25), cz + Math.sin(a) * radius);
+  };
   const group = new Group();
-  group.name = 'Flock';
+  group.name = name;
   group.visible = false;
   // sangat jauh: hanya siluet samar yang larut ke warna langit
-  const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity: 0.5, side: 2, fog: false });
+  const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity, side: 2, fog: false });
   const birds = Array.from({ length: count }, () => birdMesh(mat));
-  birds.forEach(b => { b.scale.setScalar(1.25); group.add(b); });
+  birds.forEach(b => { b.scale.setScalar(scale); group.add(b); });
   parent.add(group);
 
   let arrive = 1;
@@ -98,7 +106,7 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
     centre(t, c0);
     // arah terbang = garis singgung lingkaran
     const a = ang(t);
-    tan.set(Math.sin(a), 0, -Math.cos(a));
+    tan.set(dir * Math.sin(a), 0, -dir * Math.cos(a));
     side.crossVectors(UP, tan).normalize();
     // formasi V yang rapi: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
     const row = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);
@@ -114,10 +122,9 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
     group,
     birds,
     apply(state) {
-      const { id, local } = state.chapter;
-      group.visible = id === 'rumah';
-      // datang dari kejauhan saat kamera mulai mundur memperlihatkan langit
-      arrive = sm((local - 0.3) / 0.35);
+      group.visible = visibleIn(state);
+      // datang dari kejauhan (mis. saat kamera mulai mundur memperlihatkan langit)
+      arrive = arriveIn(state);
     },
     update(time) {
       if (!group.visible) return;

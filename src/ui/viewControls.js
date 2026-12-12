@@ -1,6 +1,6 @@
-// Kontrol pandangan: seret ke samping untuk memutar adegan (±90°), tombol putar untuk keyboard,
+// Kontrol pandangan: seret untuk memutar adegan 360° & memiringkannya, tombol putar untuk keyboard,
 // dan tombol sembunyikan/tampilkan teks cerita (berguna di layar ponsel yang sempit).
-import { orbitLimit, stepOrbit } from '../core/orbit.js';
+import { orbitLimit, pitchLimits, stepOrbit } from '../core/orbit.js';
 
 const STORE = 'rbr:text-hidden';
 const IGNORE = 'button, a, input, select, textarea, [role="dialog"], .chapter__text, .epilogue, .resident__card, .nav';
@@ -37,8 +37,8 @@ export function createViewControls(root, { motion = {}, onTap = () => {} } = {})
   setText(stored);
   textBtn.addEventListener('click', () => setText(!document.body.classList.contains('is-text-hidden')));
 
-  let orbit = { yaw: 0, target: 0 };
-  let pendingDrag = 0;
+  let orbit = { yaw: 0, target: 0, pitch: 0, pitchTarget: 0 };
+  let pendingDrag = 0, pendingPitch = 0;
   let used = false;
   const markUsed = () => {
     if (used) return;
@@ -50,23 +50,25 @@ export function createViewControls(root, { motion = {}, onTap = () => {} } = {})
     markUsed();
   }));
 
-  // seret: mouse di mana saja yang bukan kontrol; sentuh hanya bila gerakan dominan horizontal
-  // (gerakan vertikal tetap menggulir cerita)
+  // seret: mouse di mana saja yang bukan kontrol — ke segala arah (putar & miring; roda tetap menggulir cerita);
+  // sentuh hanya bila gerakan dominan horizontal (gerakan vertikal tetap menggulir cerita)
   let drag = null;
   addEventListener('pointerdown', e => {
     if (e.button > 0 || e.target.closest?.(IGNORE)) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lastX: e.clientX, mode: null };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lastX: e.clientX, lastY: e.clientY, mode: null, mouse: e.pointerType === 'mouse' };
   });
   addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.mode && Math.hypot(dx, dy) > 8) drag.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'orbit' : 'scroll';
+    if (!drag.mode && Math.hypot(dx, dy) > 8) drag.mode = drag.mouse || Math.abs(dx) > Math.abs(dy) * 1.2 ? 'orbit' : 'scroll';
     if (drag.mode === 'orbit') {
-      pendingDrag += (-(e.clientX - drag.lastX) / Math.max(320, innerWidth)) * Math.PI * 1.1;
+      pendingDrag += (-(e.clientX - drag.lastX) / Math.max(320, innerWidth)) * Math.PI * 1.6;
+      if (drag.mouse) pendingPitch += ((e.clientY - drag.lastY) / Math.max(320, innerHeight)) * Math.PI * 0.9;
       markUsed();
       document.body.classList.add('is-orbiting');
     }
     drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
   });
   const end = e => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -80,11 +82,14 @@ export function createViewControls(root, { motion = {}, onTap = () => {} } = {})
 
   return {
     get yaw() { return orbit.yaw; },
+    get pitch() { return orbit.pitch; },
     /** Satu langkah per frame. `scrolling`: cerita sedang bergulir → pandangan kembali ke bingkai cerita. */
     update(dt, state, scrolling) {
       const limit = orbitLimit(state);
-      orbit = stepOrbit(orbit, { drag: pendingDrag, limit, scrolling, dt: motion.reducedMotion ? 1 : dt });
-      pendingDrag = 0;
+      orbit = stepOrbit(orbit, {
+        drag: pendingDrag, dragPitch: pendingPitch, limit, pitch: pitchLimits(state), scrolling, dt: motion.reducedMotion ? 1 : dt,
+      });
+      pendingDrag = pendingPitch = 0;
       return orbit.yaw;
     },
     setVisible(v) { dock.hidden = !v; },

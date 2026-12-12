@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
+  BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SphereGeometry, SRGBColorSpace,
 } from 'three';
 import { mulberry32 } from '../core/scatter.js';
@@ -27,26 +27,111 @@ export function farFog(mat, scale = 0.3, max = 0.85, min = 0.3) {
   return mat;
 }
 
-/** Jalur sungai berkelok dalam koordinat ternormalisasi (-1…1). */
-export function riverPaths(seed = 77) {
+/**
+ * Material gunung: warna lereng dibaurkan dari atribut `blend` antara warna tanah, hutan, batu & salju
+ * (diatur per musim lewat `userData.colors`), kaki gunung menyatu dengan tanah yang tak berbayang, lalu kabut jauh.
+ */
+export function mountainMaterial(rock, { scale = 0.17, max = 0.78, min = 0.3 } = {}) {
+  const mat = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true, fog: true });
+  const colors = {
+    uGround: { value: new Color('#5F8A4E') }, uForest: { value: new Color('#4F7A44') },
+    uRock: { value: new Color(rock) }, uSnow: { value: new Color('#EEF1F3') },
+  };
+  mat.userData.colors = colors;
+  mat.userData.rock = rock;
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, colors);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vBlend;\nuniform vec3 uGround, uForest, uRock, uSnow;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec3 slope = mix( uGround, uForest, vBlend.x );
+        slope = mix( slope, uRock, vBlend.y );
+        slope = mix( slope, uSnow, vBlend.z );
+        vec4 diffuseColor = vec4( diffuse * slope, opacity );`)
+      .replace('#include <fog_fragment>', `gl_FragColor.rgb = mix( gl_FragColor.rgb, uGround, vBlend.w * 0.85 );
+      #ifdef USE_FOG
+        float fogFactor = mix( ${min.toFixed(3)}, ${max.toFixed(3)}, smoothstep( fogNear, fogFar, vFogDepth * ${scale.toFixed(3)} ) );
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => `mountain${scale}${max}${min}`;
+  return mat;
+}
+
+/** Satu ubin tekstur daratan menutup ±SPAN satuan dunia (berulang di luarnya). */
+export const SPAN = 200; // cukup luas sampai pegunungan; di luarnya sudah larut kabut
+
+/**
+ * Jaringan sungai yang tersambung (koordinat ternormalisasi -1…1 = ±SPAN): sungai utama mengalir keluar
+ * dari danau besar sambil berkelok, sungai dari danau kecil & anak-anak sungai bermuara ke sungai utama.
+ */
+export function riverNetwork(seed = 77) {
   const rand = mulberry32(seed);
-  const rivers = [];
-  for (let k = 0; k < 5; k++) {
-    const a0 = (k / 5) * Math.PI * 2 + rand() * 0.6;
-    let x = Math.cos(a0) * (0.15 + rand() * 0.2), y = Math.sin(a0) * (0.15 + rand() * 0.2);
-    let h = a0 + (rand() - 0.5) * 0.8; // mengalir keluar dari tengah
-    const amp = 0.55 + rand() * 0.35, f = 0.32 + rand() * 0.15, ph = rand() * 6;
+  const lakes = [
+    { x: 0.08, y: -0.06, rx: 0.1, ry: 0.065, rot: 0.4 },
+    { x: -0.3, y: 0.24, rx: 0.06, ry: 0.042, rot: -0.3 },
+    { x: 0.32, y: 0.3, rx: 0.045, ry: 0.032, rot: 0.9 },
+  ];
+  const edge = (k, a) => ({ x: k.x + Math.cos(a) * k.rx * 0.95, y: k.y + Math.sin(a) * k.ry * 0.95 });
+  /** Jalan berkelok; bila ada `target`, arah perlahan dibelokkan menuju titik itu (muara). */
+  const walk = (start, h0, { target = null, steps = 400 } = {}) => {
+    let { x, y } = start, h = h0;
+    const amp = 0.4 + rand() * 0.25, f = 0.16 + rand() * 0.08, ph = rand() * 6;
     const pts = [{ x, y }];
-    for (let i = 0; i < 70; i++) {
-      h += amp * Math.sin(i * f + ph) * 0.35; // berkelok kanan-kiri bergantian
-      x += Math.cos(h) * 0.016;
-      y += Math.sin(h) * 0.016;
-      if (Math.hypot(x, y) > 0.98) break;
+    for (let i = 0; i < steps; i++) {
+      h += amp * Math.sin(i * f + ph) * 0.35;
+      if (target) {
+        const want = Math.atan2(target.y - y, target.x - x);
+        const d = Math.atan2(Math.sin(want - h), Math.cos(want - h));
+        h += d * 0.14;
+      }
+      x += Math.cos(h) * 0.007;
+      y += Math.sin(h) * 0.007;
       pts.push({ x, y });
+      if (target && Math.hypot(target.x - x, target.y - y) < 0.012) { pts.push({ ...target }); break; }
+      if (!target && Math.hypot(x, y) > 0.97) break;
     }
-    rivers.push(pts);
+    return pts;
+  };
+  const main = walk(edge(lakes[0], -2.6), -2.6);
+  const rivers = [main];
+  // dari danau kecil ke sungai utama, dari danau ketiga ke danau besar
+  rivers.push(walk(edge(lakes[1], -0.9), -0.9, { target: main[Math.floor(main.length * 0.45)] }));
+  rivers.push(walk(edge(lakes[2], -2.4), -2.4, { target: edge(lakes[0], 0.6) }));
+  // anak-anak sungai turun dari kaki pegunungan menuju sungai utama
+  for (const [sx, sy, k] of [[-0.15, -0.62, 0.6], [0.5, -0.4, 0.3], [-0.62, -0.2, 0.8]]) {
+    rivers.push(walk({ x: sx, y: sy }, Math.atan2(-sy, -sx), { target: main[Math.floor(main.length * k)] }));
   }
-  return rivers;
+  return { rivers, lakes };
+}
+/** Kompatibel: daftar jalur sungai saja. */
+export const riverPaths = () => riverNetwork().rivers;
+
+const wrap = n => ((((n + 1) % 2) + 2) % 2) - 1;
+/** Apakah titik dunia (x, z) berada dalam jarak `clear` satuan dari sungai/danau (memperhitungkan ubin berulang)? */
+export function nearWater(x, z, clear = 6) {
+  const nx = wrap(x / SPAN), ny = wrap(z / SPAN), c = clear / SPAN;
+  const { rivers, lakes } = network();
+  if (lakes.some(k => Math.hypot((nx - k.x) / (k.rx + c), (ny - k.y) / (k.ry + c)) < 1)) return true;
+  return rivers.some(r => r.some(p => Math.hypot(p.x - nx, p.y - ny) < c));
+}
+let cached = null;
+const network = () => (cached ??= riverNetwork());
+
+/** Garis tepi danau yang sedikit berlekuk, `grow` = melebar/menyempit (satuan ternormalisasi). */
+function lakeShape(g, k, grow) {
+  g.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const wob = 1 + 0.08 * Math.sin(a * 3 + k.rot * 5) + 0.05 * Math.sin(a * 5 + 1);
+    const ex = Math.cos(a) * (k.rx * wob + grow), ey = Math.sin(a) * (k.ry * wob + grow);
+    const p = { x: k.x + ex * Math.cos(k.rot) - ey * Math.sin(k.rot), y: k.y + ex * Math.sin(k.rot) + ey * Math.cos(k.rot) };
+    const [X, Y] = px(p);
+    if (i) g.lineTo(X, Y); else g.moveTo(X, Y);
+  }
+  g.closePath();
 }
 
 function canvas2d(size) {
@@ -62,7 +147,7 @@ function toTexture(c) {
   tex.anisotropy = 4;
   return tex;
 }
-const SIZE = 1024;
+const SIZE = 2048;
 const px = p => [((p.x + 1) / 2) * SIZE, ((p.y + 1) / 2) * SIZE];
 const stroke = (g, r) => { g.beginPath(); r.forEach((p, i) => (i ? g.lineTo(...px(p)) : g.moveTo(...px(p)))); g.stroke(); };
 
@@ -78,14 +163,14 @@ function forestTexture(seed) {
   g.fillStyle = '#A8A8A8';
   g.fillRect(0, 0, SIZE, SIZE);
   // padang & lereng terbuka (lebih terang), lalu hutan gelap bergerombol
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 280; i++) {
     g.globalAlpha = 0.22;
     g.fillStyle = rand() < 0.5 ? '#D6D6D6' : '#C4C4C4';
     g.beginPath();
     g.ellipse(rand() * SIZE, rand() * SIZE, 25 + rand() * 70, 12 + rand() * 40, rand() * 3, 0, Math.PI * 2);
     g.fill();
   }
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 360; i++) {
     g.globalAlpha = 0.25;
     g.fillStyle = '#6E6E6E';
     g.beginPath();
@@ -93,7 +178,7 @@ function forestTexture(seed) {
     g.fill();
   }
   // tajuk pohon berbintik
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 36000; i++) {
     const v = Math.floor(95 + rand() * 120);
     g.globalAlpha = 0.3 + rand() * 0.3;
     g.fillStyle = `rgb(${v},${v},${v})`;
@@ -106,7 +191,10 @@ function forestTexture(seed) {
   g.globalAlpha = 0.45;
   g.strokeStyle = '#5E5E5E';
   g.lineWidth = 34;
-  riverPaths().forEach(r => stroke(g, r));
+  network().rivers.forEach(r => stroke(g, r));
+  // tepi danau juga berhutan lebat
+  g.fillStyle = '#5E5E5E';
+  for (const k of network().lakes) { lakeShape(g, k, 0.035); g.fill(); }
   g.globalAlpha = 1;
   return toTexture(c);
 }
@@ -117,10 +205,16 @@ function riverTexture() {
   if (!cv) return null;
   const { c, g } = cv;
   g.lineCap = g.lineJoin = 'round';
-  for (const [w, col] of [[16, '#CDBF98'], [11, '#6FB0C8'], [4, '#DCEEF2']]) {
+  for (const [w, col] of [[16, '#CDBF98'], [11, '#4F98BC'], [4, '#CFE6EE']]) {
     g.strokeStyle = col;
     g.lineWidth = w;
-    riverPaths().forEach(r => stroke(g, r));
+    network().rivers.forEach(r => stroke(g, r));
+  }
+  // danau: pantai pasir tipis, air biru tua di tengah, lebih terang di tepi (seperti foto acuan)
+  for (const k of network().lakes) {
+    lakeShape(g, k, 0.012); g.fillStyle = '#CDBF98'; g.fill();
+    lakeShape(g, k, 0); g.fillStyle = '#4F98BC'; g.fill();
+    lakeShape(g, k, -0.018); g.fillStyle = '#2C6797'; g.fill();
   }
   return toTexture(c);
 }
@@ -145,6 +239,69 @@ function veilTexture(kind) {
   return tex;
 }
 
+/**
+ * Gunung alami dari medan ketinggian melingkar: beberapa puncak (lereng melengkung, bukan garis lurus),
+ * pelana di antaranya, alur-alur lembah yang memotong lereng, dan sedikit kekasaran. Segitiga dikelompokkan
+ * Atribut `blend` (hutan, batu, salju, tanah) membaurkan warna lereng secara halus — lihat `mountainMaterial`.
+ */
+export function mountainGeometry(rand, { w, h, peaks = 3, sharp = 2, spread = 0.42, gully = 0.28, forestTop = 0.45, snowFrom = 2 } = {}) {
+  const tops = [{ x: (rand() - 0.5) * w * 0.15, z: (rand() - 0.5) * w * 0.15, h, s: w * spread }];
+  for (let k = 1; k < peaks; k++) {
+    const a = rand() * Math.PI * 2, d = w * (0.3 + rand() * 0.3);
+    tops.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: h * (0.55 + rand() * 0.3), s: w * spread * (0.6 + rand() * 0.3) });
+  }
+  const gPh = rand() * 6, gK = 5 + Math.floor(rand() * 4);
+  const height = (x, z) => {
+    let y = 0;
+    for (const t of tops) y = Math.max(y, t.h * Math.exp(-((Math.hypot(x - t.x, z - t.z) / t.s) ** sharp)));
+    const r = Math.hypot(x, z) / w, th = Math.atan2(z, x);
+    // alur lembah: lekukan sempit yang makin dalam ke arah kaki
+    const groove = Math.max(0, Math.sin(th * gK + gPh + Math.sin(th * 3) * 1.5)) ** 4;
+    y *= 1 - gully * groove * Math.min(1, r * 1.6);
+    y *= Math.max(0, 1 - r ** 3); // kaki menyatu dengan tanah
+    return y * (0.97 + rand() * 0.06);
+  };
+  const RINGS = 16, SEG = 36;
+  const ring = [];
+  for (let i = 0; i <= RINGS; i++) {
+    const row = [];
+    for (let j = 0; j < SEG; j++) {
+      const a = (j / SEG) * Math.PI * 2 + (i % 2) * (Math.PI / SEG);
+      const r = (i / RINGS) * w * (i ? 0.94 + rand() * 0.1 : 0);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      row.push([x, i === RINGS ? -0.5 : height(x, z), z]);
+    }
+    ring.push(row);
+  }
+  // warna berbaur dari kaki ke puncak: tanah → hutan → batu → salju, tepinya bergerigi alami (noise)
+  const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const noise = (x, z) => 0.5 * Math.sin(x * 0.9 + z * 0.4) * Math.sin(z * 1.1 - x * 0.3) + 0.5 * Math.sin(x * 2.3 + z * 1.7);
+  const pos = [], blend = [];
+  const vert = v => {
+    pos.push(...v);
+    const t = v[1] / h + noise(v[0], v[2]) * 0.07;
+    blend.push(
+      sm(0.0, 0.14, t), // hutan menutup kaki gunung
+      sm(forestTop - 0.1, forestTop + 0.1, t), // batu di atas batas pohon
+      sm(snowFrom - 0.05, snowFrom + 0.06, t), // salju di puncak
+      1 - sm(0.0, 0.1, t), // paling bawah menyatu dengan warna tanah
+    );
+  };
+  for (let i = 0; i < RINGS; i++) {
+    for (let j = 0; j < SEG; j++) {
+      const a = ring[i][j], b = ring[i][(j + 1) % SEG], c = ring[i + 1][(j + 1) % SEG], d = ring[i + 1][j];
+      // urutan berlawanan jarum jam dilihat dari atas: muka menghadap ke atas/luar
+      [a, c, d].forEach(vert);
+      if (i) [a, b, c].forEach(vert);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('blend', new Float32BufferAttribute(blend, 4));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } = {}) {
   const rand = mulberry32(seed);
   const group = new Group();
@@ -155,8 +312,7 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
   // ---- permukaan bola: tekstur dipetakan datar dari atas (x, z) supaya sungai tidak meregang di kutub
   const geo = new SphereGeometry(radius, 200, 40, 0, Math.PI * 2, 0, Math.PI / 4);
   const pos = geo.attributes.position, uv = [];
-  const span = 90; // tekstur menutup bagian yang terlihat; di luarnya sudah larut kabut
-  for (let i = 0; i < pos.count; i++) uv.push(0.5 + pos.getX(i) / (2 * span), 0.5 - pos.getZ(i) / (2 * span));
+  for (let i = 0; i < pos.count; i++) uv.push(0.5 + pos.getX(i) / (2 * SPAN), 0.5 - pos.getZ(i) / (2 * SPAN));
   geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   const groundMat = farFog(new MeshBasicMaterial({ color: '#ffffff', map: forestTexture(seed), fog: true }), 0.2, 0.88);
   if (groundMat.map) groundMat.map.wrapS = groundMat.map.wrapT = RepeatWrapping; // corak hutan berulang sampai cakrawala
@@ -176,43 +332,65 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
 
   // ---- pegunungan di kejauhan, berlapis: lereng berhutan, batu di atasnya, salju di puncak tertinggi
   const forestMat = farFog(new MeshStandardMaterial({ color: '#4F7A44', roughness: 1, flatShading: true, fog: true }), 0.17, 0.78);
-  const mountMat = farFog(new MeshStandardMaterial({ color: '#857D72', roughness: 1, flatShading: true, fog: true }), 0.17, 0.78);
+  const mountMat = mountainMaterial('#6F675D', { max: 0.7 });
+  const volcanoMat = mountainMaterial('#454B6A', { max: 0.62 });
+  const cragMat = mountainMaterial('#968E84', { max: 0.66 });
   const snowMat = farFog(new MeshStandardMaterial({ color: '#EEF1F3', roughness: 1, flatShading: true, fog: true }), 0.17, 0.78);
-  const cone = (w, h, seg, jitter) => {
-    const geo = new ConeGeometry(w, h, seg, 3);
-    const p = geo.attributes.position;
-    for (let j = 0; j < p.count; j++) {
-      if (p.getY(j) > h / 2 - 0.01) continue;
-      const k = 1 + (rand() - 0.5) * jitter;
-      p.setX(j, p.getX(j) * k); p.setZ(j, p.getZ(j) * k);
-    }
-    geo.computeVertexNormals();
-    return geo.translate(0, h / 2, 0);
-  };
   const mountains = [];
-  // beberapa barisan pegunungan, tiap barisan 3–4 puncak
-  for (let range = 0; range < 5; range++) {
-    const a0 = (range / 5) * Math.PI * 2 + rand() * 0.5;
-    const peaks = 3 + Math.floor(rand() * 2);
-    for (let i = 0; i < peaks; i++) {
-      const a = a0 + (i - peaks / 2) * 0.09 + (rand() - 0.5) * 0.04;
-      const r = 70 + rand() * 50;
-      const h = 8 + rand() * 10, w = h * (0.8 + rand() * 0.5);
-      const m = new Group();
-      const rock = new Mesh(cone(w, h, 7, 0.35), mountMat);
-      rock.name = 'Rock';
-      const forest = new Mesh(cone(w * 1.08, h * 0.5, 9, 0.25), forestMat);
-      forest.name = 'Forest';
-      m.add(rock, forest);
-      if (h > 14) {
-        const snow = new Mesh(cone(w * 0.3, h * 0.3, 7, 0.2).translate(0, h * 0.7 + 0.05, 0), snowMat);
-        snow.name = 'Snow';
-        m.add(snow);
-      }
-      m.position.set(Math.cos(a) * r, surfaceY(r) - 1, Math.sin(a) * r);
-      m.rotation.y = rand() * 3;
-      group.add(m);
-      mountains.push(m);
+  /** Cari letak di sekitar sudut/jarak yang diminta yang tidak menutupi sungai atau danau. */
+  const place = (a0, r0, foot, spreadA = 0.25, spreadR = 15) => {
+    for (let k = 0; k < 60; k++) {
+      const a = a0 + (rand() - 0.5) * spreadA * (1 + k / 10), r = r0 + (rand() - 0.5) * spreadR;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (!nearWater(x, z, foot)) return [x, z, r];
+    }
+    return null;
+  };
+  const addMountain = (m, xzr, foot, kind) => {
+    const [x, z, r] = xzr;
+    m.position.set(x, surfaceY(r) - 1, z);
+    m.userData = { kind, foot };
+    group.add(m);
+    mountains.push(m);
+  };
+
+  const massif = (geoOpts, mats) => {
+    const m = new Group();
+    const mesh = new Mesh(mountainGeometry(rand, geoOpts), mats);
+    mesh.name = 'Massif';
+    m.add(mesh);
+    m.rotation.y = rand() * Math.PI * 2;
+    return m;
+  };
+
+  // (1) perbukitan hijau yang tinggi & membulat (seperti bukit-bukit karst di foto), berbarisan
+  for (let range = 0; range < 4; range++) {
+    const a0 = (range / 4) * Math.PI * 2 + 0.6 + rand() * 0.4;
+    for (let i = 0; i < 3; i++) {
+      const h = 9 + rand() * 11, w = h * (0.8 + rand() * 0.35);
+      const at = place(a0 + (i - 1) * 0.1, 100 + rand() * 30, w + 3);
+      if (!at) continue;
+      const m = massif({ w, h, peaks: 2 + Math.floor(rand() * 2), sharp: 2.6, spread: 0.34, gully: 0.22, forestTop: 0.82, snowFrom: h > 17 ? 0.93 : 2 }, mountMat);
+      addMountain(m, at, w + 3, 'hill');
+    }
+  }
+
+  // (2) gunung api besar berpuncak salju, lereng cekung yang melandai panjang (seperti acuan pertama)
+  {
+    const h = 46, w = 70;
+    const at = place(Math.PI + 0.25, 165, 30, 0.6, 20);
+    if (at) addMountain(massif({ w, h, peaks: 2, sharp: 1.15, spread: 0.5, gully: 0.18, forestTop: 0.3, snowFrom: 0.7 }, volcanoMat), at, 30, 'volcano');
+  }
+
+  // (3) deretan tebing batu pucat bergerigi berlatar hutan (seperti acuan kedua)
+  {
+    const a0 = Math.PI * 1.3;
+    for (let i = 0; i < 7; i++) {
+      const h = 16 + rand() * 16, w = h * (0.7 + rand() * 0.3);
+      const at = place(a0 + (i - 3) * 0.08, 135 + rand() * 12, w * 0.6, 0.08, 8);
+      if (!at) continue;
+      const m = massif({ w, h, peaks: 3 + Math.floor(rand() * 2), sharp: 1.35, spread: 0.3, gully: 0.45, forestTop: 0.28, snowFrom: 0.9 }, cragMat);
+      addMountain(m, at, w * 0.6, 'crag');
     }
   }
 
@@ -221,8 +399,12 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
   const capMat = farFog(new MeshStandardMaterial({ color: '#4F7A44', roughness: 1, flatShading: true, fog: true }), 0.22, 0.85);
   const pillars = [];
   for (let i = 0; i < 9; i++) {
-    const a = rand() * Math.PI * 2, r = 20 + rand() * 60;
     const width = 0.9 + rand() * 1.4, height = width * (2.2 + rand() * 1.8);
+    let a = 0, r = 0;
+    for (let k = 0; k < 40; k++) {
+      a = rand() * Math.PI * 2; r = 20 + rand() * 60;
+      if (!nearWater(Math.cos(a) * r, Math.sin(a) * r, width + 1)) break;
+    }
     const pl = new Group();
     const col = new CylinderGeometry(width * 0.75, width, height, 7, 4);
     const p = col.attributes.position;
@@ -240,9 +422,9 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
   const cloudMat = farFog(new MeshStandardMaterial({ color: '#ffffff', roughness: 1, vertexColors: true, fog: true, transparent: true, opacity: 0.9 }), 0.22, 0.85);
   const clouds = [];
   for (let i = 0; i < 12; i++) {
-    const a = rand() * Math.PI * 2, r = 12 + rand() * 70;
+    const a = rand() * Math.PI * 2, r = 22 + rand() * 70;
     const cl = new Mesh(cloudGeometry(300 + i), cloudMat);
-    cl.scale.setScalar(4 + rand() * 5);
+    cl.scale.setScalar(2.5 + rand() * 2.5);
     cl.scale.y *= 0.6;
     cl.position.set(Math.cos(a) * r, surfaceY(r) + 2 + rand() * 5, Math.sin(a) * r);
     group.add(cl);
@@ -287,9 +469,15 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
       groundMat.color.copy(leaf).multiplyScalar(1.45 * light).lerp(snow, s);
       riverMat.color.copy(c.set('#ffffff').lerp(snow, s * 0.6)).multiplyScalar(light);
       forestMat.color.copy(leaf).multiplyScalar(0.95 * light).lerp(snow, s);
-      tint(mountMat, '#857D72', 0.3, s * 0.8);
-      mountMat.color.multiplyScalar(light);
       snowMat.color.copy(snow).multiplyScalar(light);
+      // gunung: kaki = warna tanah rata-rata (tekstur ±0.62), hutan & batu ikut musim, salju di musim dingin
+      for (const [m, k] of [[mountMat, 0.8], [volcanoMat, 0.7], [cragMat, 0.6]]) {
+        const u = m.userData.colors;
+        u.uGround.value.copy(groundMat.color).multiplyScalar(0.62);
+        u.uForest.value.copy(forestMat.color);
+        u.uRock.value.copy(c.set(m.userData.rock).lerp(sky, 0.25).lerp(snow, s * k)).multiplyScalar(light);
+        u.uSnow.value.copy(snow).multiplyScalar(light);
+      }
       tint(rockMat, '#8A7A68', 0.3, s * 0.5);
       rockMat.color.multiplyScalar(light);
       capMat.color.copy(leaf).multiplyScalar(0.9 * light).lerp(snow, s);

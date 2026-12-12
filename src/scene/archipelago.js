@@ -137,6 +137,37 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
     group.add(isl);
     islands.push(isl);
   });
+  // ---- lapisan jauh: pulau-pulau yang tersebar acak sampai dekat pegunungan, ada yang bergerombol,
+  // ada yang tinggi di langit, ada yang rendah dekat daratan; makin jauh makin menjadi siluet
+  const FAR_KINDS = ['forest', 'grove', 'pillar', 'peak', 'meadow'];
+  const distant = [];
+  const farOne = (pos, size, kind) => {
+    const isl = island(rand, size, kind);
+    isl.position.copy(pos);
+    isl.rotation.y = rand() * Math.PI * 2;
+    const rr = Math.hypot(pos.x, pos.z);
+    isl.userData.haze = 0.62 + 0.33 * Math.min(1, Math.max(0, (rr - 60) / 120));
+    isl.name = `FarIsland_${String(distant.length).padStart(2, '0')}`;
+    group.add(isl);
+    distant.push(isl);
+    return isl;
+  };
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * Math.PI * 2 + 0.3 + (rand() - 0.5) * 0.4;
+    const r = 65 + rand() * 115;
+    // ketinggian: sebagian tinggi di langit, sebagian rendah melayang di atas hutan
+    const y = rand() < 0.35 ? 6 + rand() * 14 : -22 + rand() * 20;
+    const size = 1.2 + rand() * rand() * 5.5;
+    const host = farOne(new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), size, FAR_KINDS[Math.floor(rand() * FAR_KINDS.length)]);
+    // kadang ditemani satu-dua pulau kecil di dekatnya
+    const kids = rand() < 0.5 ? 1 + Math.floor(rand() * 2) : 0;
+    for (let n = 0; n < kids; n++) {
+      const b = rand() * Math.PI * 2, d = size * 2 + 3 + rand() * 5;
+      const p = host.position.clone().add(new Vector3(Math.cos(b) * d, (rand() - 0.5) * 6, Math.sin(b) * d));
+      if (Math.hypot(p.x, p.z) > 62) farOne(p, 0.6 + rand() * size * 0.4, FAR_KINDS[Math.floor(rand() * FAR_KINDS.length)]);
+    }
+  }
+
   // ---- akar berlumut yang menjuntai antarpulau (seperti acuan), 2 helai per sambungan
   const vineMat = new MeshStandardMaterial({ roughness: 1, flatShading: true, fog: false });
   const anchor = (isl, toward) => {
@@ -183,11 +214,12 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
   });
 
   const sky = new Color(), c = new Color(), snow = new Color('#F2F5F8'), ground = new Color(), leaf = new Color();
-  const treeList = islands.flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
+  const treeList = [...islands, ...distant].flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
   const EARLY = ['intro', 'biji', 'tunas'];
   return {
     group,
     islands,
+    distant,
     vines,
     /** Warna mengikuti langit tiap musim; yang jauh makin pudar ke warna langit. */
     apply(state) {
@@ -201,7 +233,7 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
       const s = 0.85 * (state.snowCover ?? 0);
       ground.set(palette.ground);
       leaf.set(palette.foliage).lerp(TREE, 0.3);
-      for (const isl of islands) {
+      for (const isl of [...islands, ...distant]) {
         const { mats, haze } = isl.userData;
         const tint = (m, base, k, sn = 0) => {
           m.color.copy(c.copy(base).lerp(sky, haze * k).lerp(snow, sn));

@@ -183,7 +183,7 @@ function frame(now) {
   const yaw = view.update(dt, state, scrolling);
   const shot = sampleCamera(progress);
   if (debugShot) Object.assign(shot, debugShot);
-  if (yaw) shot.position = orbitPosition(shot.position, shot.target, yaw);
+  if (yaw || view.pitch) shot.position = orbitPosition(shot.position, shot.target, yaw, view.pitch);
   stage.setCamera(shot, [
     idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
     idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
@@ -320,6 +320,29 @@ async function setup3d(assets, signal) {
   const flock = createFlock(island, { count: 9, reducedMotion: motion.reducedMotion });
   controllers.push(flock);
   animated.push({ update: (_dt, t) => flock.update(t) });
+  // kawanan kedua: melingkar rendah di atas dunia bawah, mengitari pegunungan, sepanjang musim yang cerah
+  const lowFlock = createFlock(stage.scene, {
+    count: 11, reducedMotion: motion.reducedMotion, radius: 46, height: -15, period: 120, dir: -1, phase: 0,
+    scale: 2.4, opacity: 0.55, name: 'LowFlock',
+    visibleIn: st => ['tumbuh', 'semi', 'panas', 'gugur', 'rumah'].includes(st.chapter.id), arriveIn: () => 1,
+  });
+  controllers.push(lowFlock);
+  animated.push({ update: (_dt, t) => lowFlock.update(t) });
+  // kawanan-kawanan kecil nun jauh yang berputar mengitari gunung api, tebing batu & perbukitan
+  const peaks = environment.lowlands.mountains;
+  const around = kind => peaks.filter(m => m.userData.kind === kind);
+  const picks = [...around('volcano'), around('crag')[3], around('hill')[1], around('hill')[7]].filter(Boolean);
+  picks.forEach((m, k) => {
+    const top = m.position.y + (m.userData.kind === 'volcano' ? 30 : 16);
+    const f = createFlock(stage.scene, {
+      count: 5 + (k % 3) * 2, reducedMotion: motion.reducedMotion, radius: m.userData.foot * 0.9 + 6, height: top,
+      period: 70 + k * 17, dir: k % 2 ? 1 : -1, phase: k * 23, centre: [m.position.x, m.position.z],
+      scale: 2.6, opacity: 0.5, name: `PeakFlock_${k}`,
+      visibleIn: st => !['dingin', 'tumbang', 'biji'].includes(st.chapter.id), arriveIn: () => 1,
+    });
+    controllers.push(f);
+    animated.push({ update: (_dt, t) => f.update(t) });
+  });
   scene3d.guests = guests;
   for (const k of ['robin', 'squirrel', 'squirrelGround', 'owl', 'woodpecker']) anchors[k] = v => island.localToWorld(v.copy(guests.anchors[k]));
   controllers.push(particles);

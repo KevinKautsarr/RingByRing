@@ -86,3 +86,27 @@ test('the flock circles the island far away, keeping formation and all heading t
   const bins = new Set(angles.map(a => Math.floor(((a + Math.PI) / (2 * Math.PI)) * 8) % 8));
   expect(bins.size).toBe(8);
 });
+
+test('a second flock can wheel low over the world below, around the mountains, in other chapters too', () => {
+  const f = createFlock(new THREE.Group(), {
+    radius: 45, height: -14, period: 110, dir: -1, name: 'LowFlock',
+    visibleIn: st => ['semi', 'panas'].includes(st.chapter.id), arriveIn: () => 1,
+  });
+  f.apply(stateAt('panas', 0.5));
+  expect(f.group.visible).toBe(true);
+  f.update(12);
+  const c = f.birds.reduce((a, b) => a.add(b.position), new THREE.Vector3()).divideScalar(f.birds.length);
+  expect(Math.hypot(c.x, c.z)).toBeGreaterThan(38);
+  expect(c.y).toBeLessThan(-12);
+  f.apply(stateAt('dingin', 0.5));
+  expect(f.group.visible).toBe(false);
+});
+
+test('a flock can wheel round a point other than the island, such as a far mountain', () => {
+  const f = createFlock(new THREE.Group(), { radius: 20, height: 5, centre: [-150, -40], visibleIn: () => true, arriveIn: () => 1 });
+  f.apply(stateAt('panas', 0.5));
+  f.update(7);
+  const c = f.birds.reduce((s, b) => s.add(b.position), new THREE.Vector3()).divideScalar(f.birds.length);
+  expect(Math.hypot(c.x + 150, c.z + 40)).toBeLessThan(26);
+  expect(Math.hypot(c.x + 150, c.z + 40)).toBeGreaterThan(12);
+});
