@@ -11,10 +11,11 @@ const UP = new Vector3(0, 1, 0);
 const sm = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const FAR = new Vector3(-1, 0.3, -0.6).normalize().multiplyScalar(30);
 
-// lintasan lurus melintasi langit (ruang pulau), dari kiri jauh ke kanan, sedikit menjauh & naik
-const FROM = new Vector3(-24, 3.4, -30);
-const TO = new Vector3(24, 3.9, -35);
-const PERIOD = 46; // detik untuk satu kali melintas
+// lingkaran besar mengitari pulau, sejauh awan: kawanan terlihat melintas jauh di belakang pulau
+const RADIUS = 31;
+const HEIGHT = 3.8;
+const PERIOD = 150; // detik untuk satu putaran penuh
+const ang = t => -((t + 20) / PERIOD) * Math.PI * 2; // searah jarum jam dilihat dari atas
 
 /** 1 = mengepak, 0 = meluncur dengan sayap terbentang. Kawanan berirama hampir serempak. */
 export function flapAmount(i, t) {
@@ -24,11 +25,10 @@ export function flapAmount(i, t) {
   return sm(ph / 0.35) * (1 - sm((ph - on) / 0.45));
 }
 
-/** Pusat kawanan: bergerak lurus dengan kecepatan tetap, naik-turun sangat halus. */
+/** Pusat kawanan: mengitari pulau dengan kecepatan tetap, naik-turun sangat halus. */
 function centre(t, out) {
-  const u = (((t + 6) / PERIOD) % 1 + 1) % 1;
-  out.lerpVectors(FROM, TO, u);
-  out.y += 0.25 * Math.sin(t * 0.25);
+  const a = ang(t);
+  out.set(Math.cos(a) * RADIUS, HEIGHT + 0.6 * Math.sin(a * 2) + 0.25 * Math.sin(t * 0.25), Math.sin(a) * RADIUS);
   return out;
 }
 
@@ -93,11 +93,12 @@ export function createFlock(parent, { count = 9, reducedMotion = false } = {}) {
   parent.add(group);
 
   let arrive = 1;
-  const c0 = new Vector3(), c1 = new Vector3(), tan = new Vector3(), side = new Vector3();
+  const c0 = new Vector3(), tan = new Vector3(), side = new Vector3();
   const posOf = (i, t, out) => {
     centre(t, c0);
-    c1.subVectors(TO, FROM);
-    tan.copy(c1).normalize();
+    // arah terbang = garis singgung lingkaran
+    const a = ang(t);
+    tan.set(Math.sin(a), 0, -Math.cos(a));
     side.crossVectors(UP, tan).normalize();
     // formasi V yang rapi: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
     const row = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);

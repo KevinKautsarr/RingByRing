@@ -64,16 +64,25 @@ test('each bird is shaped like a bird: head with beak, body, tail, two jointed w
   expect(u.feet.length).toBe(2);
 });
 
-test('the flock flies a straight, steady course in formation, all heading the same way', () => {
+test('the flock circles the island far away, keeping formation and all heading the same way', () => {
   const f = make();
   f.apply(stateAt('rumah', 0.8));
-  const dirs = [];
-  for (const t of [30, 31, 32]) {
+  const angles = [];
+  for (let t = 0; t < 200; t += 5) {
     f.update(t);
     const p = f.birds.map(b => b.position.clone());
+    const c = p.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(p.length);
+    // far out, about as far as the clouds, at a steady distance from the island
+    expect(Math.hypot(c.x, c.z)).toBeGreaterThan(26);
+    expect(Math.hypot(c.x, c.z)).toBeLessThan(38);
+    angles.push(Math.atan2(c.z, c.x));
     f.update(t + 0.1);
-    dirs.push(...f.birds.map((b, i) => b.position.clone().sub(p[i]).setY(0).normalize()));
+    const d = f.birds.map((b, i) => b.position.clone().sub(p[i]).setY(0).normalize());
+    d.forEach(v => expect(v.dot(d[0])).toBeGreaterThan(0.95));
+    // flying around the island: heading is sideways to the line from the island, not toward or away from it
+    expect(Math.abs(d[0].dot(c.clone().setY(0).normalize()))).toBeLessThan(0.3);
   }
-  // every bird, at every moment, flies (almost) the same heading
-  dirs.forEach(d => expect(d.dot(dirs[0])).toBeGreaterThan(0.97));
+  // over time it goes all the way round
+  const bins = new Set(angles.map(a => Math.floor(((a + Math.PI) / (2 * Math.PI)) * 8) % 8));
+  expect(bins.size).toBe(8);
 });
