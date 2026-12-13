@@ -476,3 +476,5 @@ body.is-riding #scene:active { cursor: grabbing; }
 .ride-hud__land:disabled { cursor: default; opacity: 0.75; }
 .ride-hud__live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .ride-hud, .ride-hud__hint { transition: none; } }
+/* memuat mode tunggang: cincin di atas adegan yang tetap terlihat, bukan tirai gelap */
+.loader.loader--overlay { background: rgba(31, 42, 36, 0.28); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }

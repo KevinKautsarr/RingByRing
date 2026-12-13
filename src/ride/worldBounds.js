@@ -22,7 +22,7 @@ const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 -
  */
 export function createWorldBounds({
   side = 185, margin = 20, ceiling = 70, ground = { radius: 600, top: -30 }, clearance = 3,
-  mountains = [], islands = [], strength = 40,
+  mountains = [], islands = [], strength = 40, body = 1.2,
 } = {}) {
   const R = ground.radius;
   const groundAt = (x, z) => {
@@ -75,15 +75,15 @@ export function createWorldBounds({
     let normal = null;
     const setN = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; normal = { x: x / l, y: y / l, z: z / l }; };
     for (const s of islands) {
-      const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, d = Math.hypot(dx, dy, dz);
-      if (d < s.r) {
-        const k = d > 1e-6 ? s.r / d : 0;
-        if (k) { p.x = s.x + dx * k; p.y = s.y + dy * k; p.z = s.z + dz * k; setN(dx, dy, dz); } else { p.y = s.y + s.r; setN(0, 1, 0); }
+      const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, d = Math.hypot(dx, dy, dz), R = s.r + body;
+      if (d < R) {
+        const k = d > 1e-6 ? R / d : 0;
+        if (k) { p.x = s.x + dx * k; p.y = s.y + dy * k; p.z = s.z + dz * k; setN(dx, dy, dz); } else { p.y = s.y + R; setN(0, 1, 0); }
       }
     }
     for (const m of mountains) {
       const dx = p.x - m.x, dz = p.z - m.z, h = Math.hypot(dx, dz);
-      const cr = coneR(m, p.y);
+      const cr = coneR(m, p.y) + (coneR(m, p.y) > 0 ? body : 0);
       if (h < cr) {
         // keluar menyamping ke permukaan kerucut (lebih alami daripada terangkat ke puncak)
         const ux = h > 1e-6 ? dx / h : 1, uz = h > 1e-6 ? dz / h : 0;
@@ -116,9 +116,24 @@ export function boundsFromWorld({ lowlands, archipelago }, { extra = MAIN_ISLAND
     const box = new Box3().setFromObject(m); // gunung bisa berupa grup (lereng, batu, salju)
     return { x: m.position.x, z: m.position.z, baseY: m.position.y, foot: m.userData.foot, height: box.max.y - m.position.y };
   });
-  const islands = [...(archipelago?.islands ?? []), ...(archipelago?.distant ?? [])].map(i => ({
-    x: i.position.x, y: i.position.y - i.userData.size * 0.6, z: i.position.z, r: i.userData.size * 1.2,
-  }));
+  // tiap pulau: tumpukan bola dari puncak (lebar) sampai ujung batu yang menggantung (sempit), dari kotak aslinya
+  const islands = [];
+  const box = new Box3();
+  for (const isl of [...(archipelago?.islands ?? []), ...(archipelago?.distant ?? [])]) {
+    isl.updateMatrixWorld(true);
+    box.setFromObject(isl);
+    if (box.isEmpty()) continue;
+    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    const half = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const h = box.max.y - box.min.y;
+    const n = Math.max(1, Math.ceil(h / Math.max(0.8, half * 0.8)));
+    for (let j = 0; j <= n; j++) {
+      const f = j / n;
+      const r = Math.max(0.6, half * (1 - 0.65 * f));
+      const y = (box.max.y - r * 0.7) * (1 - f) + (box.min.y + r * 0.7) * f;
+      islands.push({ x: cx, y, z: cz, r });
+    }
+  }
   islands.push(...extra);
   return { mountains, islands };
 }

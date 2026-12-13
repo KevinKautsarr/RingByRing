@@ -1,7 +1,7 @@
 // Alur satu kali tunggang (murni, tanpa DOM): idle → loading → takeoff → flying → returning → landing → done,
 // atau cancelled. `u` = kemajuan dalam fase berdurasi (takeoff, landing), 0..1.
 
-export function createRideSession({ takeoff = 2.2, blend = 1.5, landing = 2.5 } = {}) {
+export function createRideSession({ takeoff = 2.2, blend = 1.5, landing = 2.5, maxReturn = 45 } = {}) {
   let phase = 'idle', t = 0;
   const go = (p, at = 0) => { phase = p; t = at; };
   return {
@@ -28,7 +28,7 @@ export function createRideSession({ takeoff = 2.2, blend = 1.5, landing = 2.5 } 
     step(dt, { home = false } = {}) {
       t += dt;
       if (phase === 'takeoff' && t >= takeoff) go('flying');
-      else if (phase === 'returning' && home) go('landing');
+      else if (phase === 'returning' && (home || t >= maxReturn)) go('landing'); // pengaman: jangan pernah terjebak
       else if (phase === 'landing' && t >= landing) go('done');
     },
   };
@@ -63,4 +63,20 @@ export function createScrollLock(doc, scroll) {
 export function fitRideCamera(camera, { w, h }) {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+}
+
+/**
+ * Bauran kamera cerita ↔ kamera pengikut (0 = cerita, 1 = pengikut). Bergerak linear ke tujuannya dalam
+ * `blend` detik lalu dihaluskan — selalu bersambung, juga saat lepas landas dibatalkan di tengah jalan.
+ */
+export function createCameraBlend() {
+  let x = 0;
+  return {
+    update(session, dt, blend) {
+      const goal = session.phase === 'landing' || session.over ? 0 : session.phase === 'loading' || session.phase === 'idle' ? 0 : 1;
+      const stepv = dt / Math.max(blend, 1e-3);
+      x = goal > x ? Math.min(goal, x + stepv) : Math.max(goal, x - stepv);
+      return x * x * (3 - 2 * x);
+    },
+  };
 }

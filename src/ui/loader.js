@@ -36,6 +36,7 @@ export function createLoader(root) {
   root.appendChild(el);
 
   return {
+    el,
     /** Cincin dalam terisi lebih dulu, seperti pohon yang tumbuh dari dalam. */
     setProgress(p) {
       const v = Math.min(1, Math.max(0, p));

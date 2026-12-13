@@ -54,6 +54,8 @@ export function createViewControls(root, { motion = {}, onTap = () => {} } = {})
   // sentuh hanya bila gerakan dominan horizontal (gerakan vertikal tetap menggulir cerita)
   let drag = null;
   addEventListener('pointerdown', e => {
+    // saat menunggang naga, seretan milik kamera naga — jangan ikut memutar pandangan cerita
+    if (document.body.classList.contains('is-riding')) return;
     if (e.button > 0 || e.target.closest?.(IGNORE)) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lastX: e.clientX, lastY: e.clientY, mode: null, mouse: e.pointerType === 'mouse' };
   });

@@ -99,6 +99,8 @@ let rideOk = rideDevice();
 addEventListener('resize', () => { rideOk = rideDevice(); });
 // mode tunggang (kode dimuat saat diminta); `ride` aktif = scroll terkunci & kamera milik naga
 let ride = null;
+/** Bidikan kamera cerita terakhir yang benar-benar tampil: titik awal & akhir bauran kamera tunggang. */
+const lastStoryShot = { position: [0, 0, 0], target: [0, 0, 0], fov: 50 };
 let rideLoading = false;
 /** Memuat & memulai mode tunggang. Esc selama memuat membatalkan; di luar bab terakhir ditolak. */
 async function requestRide() {
@@ -109,6 +111,7 @@ async function requestRide() {
   const esc = e => { if (e.key === 'Escape') abort = true; };
   addEventListener('keydown', esc);
   const rl = createLoader(document.body);
+  rl.el?.classList.add('loader--overlay');
   rl.setProgress(0.3);
   wyvernRef.wakeUp();
   try {
@@ -119,7 +122,7 @@ async function requestRide() {
     const at = progress;
     ride = startRide({
       stage, viewport, wyvern: wyvernRef, world: environment, motion, scroll, ui, progress: at,
-      storyShot: () => sampleCamera(at),
+      storyShot: () => lastStoryShot, // bidikan cerita persis seperti terakhir terlihat (termasuk pandangan yang diputar)
       onEnd: () => { ride = null; targetProgress = progress = at; },
     });
   } catch (err) {
@@ -232,7 +235,17 @@ function frame(now) {
   pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 4);
   pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 4);
   const shake = motion.shake ? 0.03 * state.lightning : 0;
-  const rideShot = ride?.frame(dt, t);
+  let rideShot = null;
+  if (ride) {
+    try { rideShot = ride.frame(dt, t); } catch (err) {
+      // galat di tengah terbang: jangan pernah meninggalkan halaman terkunci
+      console.warn('[lingkar-waktu] mode tunggang berhenti:', err);
+      try { ride.end(); } catch { /* tetap lanjut */ }
+      ride = null;
+      document.documentElement.style.overflow = '';
+      document.body.classList.remove('is-riding');
+    }
+  }
   if (rideShot) stage.setCamera(rideShot);
   else {
     const scrolling = Math.abs(targetProgress - progress) > 2e-4;
@@ -240,11 +253,17 @@ function frame(now) {
     const shot = sampleCamera(progress);
     if (debugShot) Object.assign(shot, debugShot);
     if (yaw || view.pitch) shot.position = orbitPosition(shot.position, shot.target, yaw, view.pitch);
-    stage.setCamera(shot, [
+    const off = [
       idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
       idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
       idle[2],
-    ]);
+    ];
+    stage.setCamera(shot, off);
+    for (let i = 0; i < 3; i++) {
+      lastStoryShot.position[i] = shot.position[i] + off[i];
+      lastStoryShot.target[i] = shot.target[i];
+    }
+    if (shot.fov) lastStoryShot.fov = shot.fov;
   }
 
   if (island) island.position.y = ambient.islandOffset(t);

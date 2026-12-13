@@ -44,7 +44,7 @@ test('resolve also reports the surface normal it pushed against, so flight can s
   expect(B.resolve(v(40, 20, -40)).normal).toBeNull();
 });
 
-test('bounds read from the real world: every mountain gets its true height, every island a sphere', async () => {
+test('bounds read from the real world: every mountain gets its true height, every island its spheres', async () => {
   const THREE = await import('three');
   const { createLowlands } = await import('../src/scene/lowlands.js');
   const { createArchipelago } = await import('../src/scene/archipelago.js');
@@ -54,5 +54,6 @@ test('bounds read from the real world: every mountain gets its true height, ever
   const d = boundsFromWorld({ lowlands, archipelago });
   expect(d.mountains.length).toBe(lowlands.mountains.length);
   for (const m of d.mountains) { expect(m.height).toBeGreaterThan(5); expect(m.foot).toBeGreaterThan(0); }
-  expect(d.islands.length).toBe(archipelago.islands.length + (archipelago.distant?.length ?? 0) + MAIN_ISLAND.length);
+  // each island is a stack of spheres from peak to hanging rock (review fix), plus the main island
+  expect(d.islands.length).toBeGreaterThanOrEqual(archipelago.islands.length + (archipelago.distant?.length ?? 0) + MAIN_ISLAND.length);
 });
