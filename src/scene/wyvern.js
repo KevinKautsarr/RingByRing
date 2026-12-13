@@ -5,6 +5,7 @@ import {
 import { wakeOf, restPose } from '../core/wyvernRest.js';
 import { mulberry32 } from '../core/scatter.js';
 import { farFog } from './lowlands.js';
+import { wingStroke } from './dragon.js';
 import {
   sm, norm4, blend, solo, chainWeights, Mesher, V, sub, add, mul, lerp3, len, nrm, cross, tube, samplePolyline, claw, ball, sliver,
 } from './skinKit.js';
@@ -502,6 +503,12 @@ export const REST = {
 
 const mix = (a, b, t) => a + (b - a) * t;
 
+// ---- pose terbang
+export const FLY = {
+  // kaki terlipat ke belakang, rapat di bawah pangkal ekor
+  legTuck: (zHip) => [[0.7, -0.45, zHip - 0.55], [0.72, -0.5, zHip - 1.35], [0.74, -0.45, zHip - 1.8], [0.75, -0.4, zHip - 2.1]],
+};
+
 /**
  * Wyvern di adegan: tidur di pulau tetangga sepanjang cerita, bangun di bab terakhir.
  * `perch`: titik dunia tempat ia berbaring; `facing`: arah moncong (radian, sumbu y).
@@ -582,21 +589,23 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     });
     return [...base, wristLocal, ...fingers];
   });
-  const legSet = () => d.legs.flatMap(L => {
-    const pts = P.legLie(d.zHip).map(p => vv(mir(p, L.side)));
+  const legSet = (cfg) => d.legs.flatMap(L => {
+    const pts = cfg(d.zHip).map(p => vv(mir(p, L.side)));
     const J0 = vv(W.get(L.hip));
     const seq = [J0, ...pts];
     const bonesSeq = [[L.hip, L.knee], [L.knee, L.ankle], [L.ankle, L.foot], [L.foot, L.toe]];
     return aim(bonesSeq.map(([bone, child], k) => ({ bone, child, to: seq[k + 1].clone().sub(seq[k]) })));
   });
   const WING_LIE = wingSet(P.wingLie), WING_STAND = wingSet(P.wingStand);
-  const LEG_LIE = legSet();
+  const LEG_LIE = legSet(P.legLie);
+  const LEG_TUCK = legSet(FLY.legTuck); // terbang: kaki terlipat ke belakang di bawah ekor
   const ID = new Quaternion();
 
   function applyRest(t) {
     const pose = restPose(wake, reducedMotion ? 0 : t);
     const lie = pose.lie;
     if (perch) group.position.copy(perch);
+    group.rotation.set(0, facing, 0);
     group.position.y += (mix(P.stand, P.lie, lie) + pose.breathe * 0.6) * genome.scale;
     d.root.rotation.x = -0.1 * (1 - lie);
     d.spine1.rotation.x = -pose.breathe;
@@ -621,8 +630,112 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     WING_LIE.forEach(({ bone, q }, i) => bone.quaternion.slerpQuaternions(WING_STAND[i].q, q, lie));
   }
 
+  // ---- terbang: riwayat arah (cincin) untuk leher & ekor yang menyusul, fase kepak
+  const HIST = 128;
+  const hT = new Float32Array(HIST), hH = new Float64Array(HIST), hP = new Float32Array(HIST);
+  let hHead = -1, hCount = 0, clock = 0, phase = 0, lastHeading = null, yawRate = 0;
+  const record = (heading, pitch) => {
+    hHead = (hHead + 1) % HIST; hCount = Math.min(HIST, hCount + 1);
+    hT[hHead] = clock; hH[hHead] = heading; hP[hHead] = pitch;
+  };
+  const sampled = { h: 0, p: 0 };
+  /** Arah & angguk naga `lag` detik yang lalu (interpolasi), atau yang tertua bila riwayat belum cukup. */
+  const past = (lag) => {
+    const want = clock - lag;
+    let i = hHead;
+    for (let n = 0; n < hCount - 1; n++) {
+      const j = (i - 1 + HIST) % HIST;
+      if (hT[j] <= want) {
+        const span = hT[i] - hT[j] || 1, u = (want - hT[j]) / span;
+        sampled.h = hH[j] + (hH[i] - hH[j]) * u; sampled.p = hP[j] + (hP[i] - hP[j]) * u;
+        return sampled;
+      }
+      i = j;
+    }
+    sampled.h = hH[i]; sampled.p = hP[i];
+    return sampled;
+  };
+  const qa = new Quaternion(), qb = new Quaternion(), ax = new Vector3();
+  const Z = new Vector3(0, 0, 1), Yax = new Vector3(0, 1, 0);
+  const snapshot = d.bones.map(() => new Quaternion());
+  const flapAmp = reducedMotion ? 0.5 : 1;
+
+  /** Tubuh, sayap, leher, ekor & kaki untuk satu keadaan terbang. Tanpa alokasi per frame. */
+  function applyFly(s, dt) {
+    clock += dt;
+    if (lastHeading !== null && dt > 0) yawRate += ((s.heading - lastHeading) / dt - yawRate) * Math.min(1, dt * 6);
+    lastHeading = s.heading;
+    record(s.heading, s.pitch);
+    group.position.copy(s.position);
+    group.rotation.set(-s.pitch, s.heading, -s.bank, 'YXZ');
+    d.root.rotation.set(0, 0, 0);
+    d.spine1.rotation.set(0, 0, 0);
+    // kepak: turun cepat, naik lambat dengan pergelangan terlipat (seperti anak naga); meluncur = diam
+    const f = Math.max(0, Math.min(1, s.flap));
+    phase += dt * (0.75 + 0.55 * f);
+    const st = wingStroke(phase);
+    const amp = f * flapAmp;
+    const glide = 0.12; // sedikit dihedral saat meluncur
+    for (const w of d.wings) {
+      const lift = glide * (1 - f) + st.lift * 0.75 * amp;
+      w.shoulder.quaternion.setFromAxisAngle(Z, w.s * lift);
+      w.elbow.quaternion.setFromAxisAngle(Z, w.s * -0.15 * st.lift * amp);
+      const fold = st.fold * amp;
+      w.wrist.quaternion.setFromAxisAngle(Yax, w.s * 0.95 * fold);
+      w.fingers.forEach((fb, k) => {
+        fb[0].quaternion.setFromAxisAngle(Yax, w.s * 0.25 * fold * (1 + k * 0.3));
+        for (let j = 1; j < fb.length; j++) fb[j].quaternion.setFromAxisAngle(Z, w.s * 0.06 * st.lift * amp);
+      });
+      if (w.thumb) w.thumb.quaternion.identity();
+    }
+    // tubuh naik-turun sedikit melawan kepakan
+    group.position.y -= st.lift * 0.12 * amp * genome.scale;
+    // leher: menoleh ke arah belokan, kepala menahan diri tetap datar
+    const n = d.neck.length;
+    const turnLook = Math.max(-0.5, Math.min(0.5, yawRate * 0.35));
+    d.neck.forEach((b, k) => b.rotation.set(s.pitch * 0.25 / n + (k < n / 2 ? -0.015 : 0.02), turnLook / n, 0));
+    d.head.rotation.set(-s.pitch * 0.5 + 0.05, turnLook * 0.3, s.bank * 0.6);
+    d.jaw.rotation.x = 0;
+    // ekor: tiap ruas mengikuti arah naga k·0,03 dtk yang lalu → menyusul seperti cambuk, plus riak kecil
+    let prevH = s.heading, prevP = s.pitch;
+    d.tail.forEach((b, k) => {
+      const ps = past((k + 1) * 0.03);
+      const dy = ps.h - prevH, dp = ps.p - prevP;
+      prevH = ps.h; prevP = ps.p;
+      const ripple = Math.sin(phase * Math.PI * 2 - k * 0.35) * 0.012 * f;
+      b.rotation.set(-dp, dy + ripple, 0);
+    });
+    LEG_TUCK.forEach(({ bone, q }) => bone.quaternion.copy(q));
+  }
+
+  /** Lepas landas: dari berdiri bersayap terlipat (u=0) ke pose terbang penuh (u=1); jongkok sebentar di awal. */
+  function takeoffPose(u, s, dt, t) {
+    u = Math.max(0, Math.min(1, u));
+    const k = u * u * (3 - 2 * u);
+    const keepWake = wake;
+    wake = 1;
+    applyRest(t);
+    wake = keepWake;
+    d.bones.forEach((b, i) => snapshot[i].copy(b.quaternion));
+    const rest = { x: group.position.x, y: group.position.y, z: group.position.z, ry: group.rotation.y };
+    applyFly(s, dt);
+    // (slerpQuaternions menyalin argumen pertama ke target dulu — target tidak boleh jadi argumen kedua)
+    d.bones.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.slerpQuaternions(snapshot[i], qa, k); });
+    // jongkok lalu melompat: badan turun sedikit di awal
+    const crouch = Math.sin(Math.min(1, u / 0.35) * Math.PI) * 0.35 * genome.scale * (1 - k);
+    group.position.set(mix(rest.x, s.position.x, k), mix(rest.y, s.position.y, k) - crouch, mix(rest.z, s.position.z, k));
+    qa.setFromEuler(group.rotation);
+    qb.setFromAxisAngle(ax.set(0, 1, 0), rest.ry);
+    group.quaternion.slerpQuaternions(qb, qa, k);
+  }
+
   return {
     group, mesh, genome, d, bones: d.bones, pick, snow, materials: [hideMat, memMat],
+    /** Pose terbang (mode 'fly'): `s` = { position, heading, pitch, bank, flap }. */
+    pose(s, dt, t) { void t; applyFly(s, dt); },
+    takeoffPose,
+    /** Mendarat = lepas landas terbalik: u=0 masih terbang, u=1 berdiri di tempat hinggap. */
+    landPose(u, s, dt, t) { takeoffPose(1 - u, s, dt, t); },
     get wake() { return wake; },
     get mode() { return mode; },
     setMode(m) { mode = m; },

@@ -133,3 +133,95 @@ test('snow settles on it in winter', () => {
   w.apply(stateAt('panas', 0.5)); expect(w.snow.value).toBe(0);
   w.apply(stateAt('dingin', 0.6)); expect(w.snow.value).toBeGreaterThan(0.3);
 });
+
+// ---- in flight
+const flyState = (o = {}) => ({ position: new THREE.Vector3(0, 30, 0), heading: 0, pitch: 0, bank: 0, flap: 0.35, ...o });
+const yawOf = (bone) => {
+  const q = bone.getWorldQuaternion(new THREE.Quaternion());
+  const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  return Math.atan2(f.x, f.z);
+};
+const tipOf = (w, side = 0) => {
+  const fingers = w.d.wings[side].fingers[0];
+  return fingers[fingers.length - 1].getWorldPosition(new THREE.Vector3());
+};
+
+test('in a turn the tail lags behind the body, joint by joint', () => {
+  const w = createWyvern(new THREE.Group());
+  w.setMode('fly');
+  const s = flyState();
+  for (let t = 0; t < 2; t += 1 / 60) w.pose(s, 1 / 60, t);
+  for (let t = 2; t < 3; t += 1 / 60) { s.heading += 1.1 / 60; w.pose(s, 1 / 60, t); }
+  w.group.updateMatrixWorld(true);
+  const d0 = Math.abs(yawOf(w.d.tail[0]) - s.heading);
+  const d10 = Math.abs(yawOf(w.d.tail[10]) - s.heading);
+  const d27 = Math.abs(yawOf(w.d.tail[27]) - s.heading);
+  expect(d27 - d0).toBeGreaterThan(0.25);
+  expect(d27).toBeGreaterThan(d10);
+  expect(d10).toBeGreaterThan(d0);
+});
+
+test('the body takes the heading, pitch and bank it is given', () => {
+  const w = createWyvern(new THREE.Group());
+  w.setMode('fly');
+  w.pose(flyState({ heading: 0.7, pitch: 0.3, bank: 0.4 }), 1 / 60, 0);
+  w.group.updateMatrixWorld(true);
+  const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(w.group.quaternion);
+  expect(Math.atan2(nose.x, nose.z)).toBeCloseTo(0.7, 2);
+  expect(nose.y).toBeGreaterThan(0.25); // nose up
+  // banked into a left turn (positive bank): the left wing (+x) dips
+  const left = new THREE.Vector3(1, 0, 0).applyQuaternion(w.group.quaternion);
+  expect(left.y).toBeLessThan(-0.3);
+  expect(Math.abs(w.group.position.y - 30)).toBeLessThan(0.2); // only the small bob of the wingbeat
+});
+
+test('flapping moves the wing tips; gliding holds them still', () => {
+  const range = (flap) => {
+    const w = createWyvern(new THREE.Group());
+    w.setMode('fly');
+    let lo = Infinity, hi = -Infinity;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      w.pose(flyState({ flap }), 1 / 60, t);
+      w.group.updateMatrixWorld(true);
+      const y = tipOf(w).y;
+      if (t > 1) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    }
+    return hi - lo;
+  };
+  expect(range(1)).toBeGreaterThan(3);
+  expect(range(0)).toBeLessThan(0.3);
+});
+
+test('the wrist folds on the upstroke', () => {
+  const w = createWyvern(new THREE.Group());
+  w.setMode('fly');
+  let prev = null, up = 0, upN = 0, down = 0, downN = 0;
+  for (let t = 0; t < 4; t += 1 / 60) {
+    w.pose(flyState({ flap: 1 }), 1 / 60, t);
+    w.group.updateMatrixWorld(true);
+    const y = tipOf(w).y;
+    const q = w.d.wings[0].wrist.quaternion;
+    const fold = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+    if (prev !== null && t > 1) { if (y > prev) { up += fold; upN++; } else { down += fold; downN++; } }
+    prev = y;
+  }
+  expect(up / upN).toBeGreaterThan(down / downN + 0.2);
+});
+
+test('taking off unfolds the wings from the resting fold to full spread', () => {
+  const w = createWyvern(new THREE.Group());
+  w.wakeUp();
+  for (let i = 0; i < 100; i++) w.update(0.05, i * 0.05);
+  const spanAt = (u) => {
+    w.takeoffPose(u, flyState({ flap: 0 }), 1 / 60, 0);
+    w.group.updateMatrixWorld(true);
+    return tipOf(w, 0).distanceTo(tipOf(w, 1));
+  };
+  const folded = spanAt(0), spread = spanAt(1);
+  expect(spread).toBeGreaterThan(folded + 4);
+  expect(spanAt(0.5)).toBeGreaterThan(folded);
+  // landing is the same move backwards
+  w.landPose(1, flyState({ flap: 0 }), 1 / 60, 0);
+  w.group.updateMatrixWorld(true);
+  expect(Math.abs(tipOf(w, 0).distanceTo(tipOf(w, 1)) - folded)).toBeLessThan(0.5);
+});
