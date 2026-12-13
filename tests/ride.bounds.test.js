@@ -52,8 +52,21 @@ test('bounds read from the real world: every mountain gets its true height, ever
   const root = new THREE.Group();
   const lowlands = createLowlands(root), archipelago = createArchipelago(root);
   const d = boundsFromWorld({ lowlands, archipelago });
-  expect(d.mountains.length).toBe(lowlands.mountains.length);
-  for (const m of d.mountains) { expect(m.height).toBeGreaterThan(5); expect(m.foot).toBeGreaterThan(0); }
+  expect(d.mountains.length).toBe(lowlands.mountains.length + lowlands.hills.filter(h => h.kind === 'roll').length); // rolling hills are cones too
+  for (const m of d.mountains.slice(0, lowlands.mountains.length)) { expect(m.height).toBeGreaterThan(5); expect(m.foot).toBeGreaterThan(0); }
   // each island is a stack of spheres from peak to hanging rock (review fix), plus the main island
   expect(d.islands.length).toBeGreaterThanOrEqual(archipelago.islands.length + (archipelago.distant?.length ?? 0) + MAIN_ISLAND.length);
+});
+
+test('the new hills and karst towers are solid to the flying dragon too', async () => {
+  const THREE = await import('three');
+  const { createLowlands } = await import('../src/scene/lowlands.js');
+  const { createWorldBounds, boundsFromWorld } = await import('../src/ride/worldBounds.js');
+  const lowlands = createLowlands(new THREE.Group());
+  const B = createWorldBounds(boundsFromWorld({ lowlands, archipelago: null }, { extra: [] }));
+  for (const h of lowlands.hills) {
+    const p = { x: h.x + 0.1, y: h.baseY + h.height * 0.5, z: h.z };
+    B.resolve(p);
+    expect(Math.hypot(p.x - h.x - 0.1, p.y - (h.baseY + h.height * 0.5), p.z - h.z)).toBeGreaterThan(0.3);
+  }
 });

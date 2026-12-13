@@ -139,3 +139,85 @@ test('the rivers are tidy: smooth broad bends, no crossings, tributaries thin at
     expect(Math.max(...r.map(p => p.w))).toBeLessThanOrEqual(Math.max(...main.map(p => p.w)));
   }
 });
+
+// ---- owner request: smoother, more winding rivers; rolling hills; karst towers; a waterfall
+const turns = r => {
+  let flips = 0, prev = 0, sharpest = 0;
+  for (let i = 2; i < r.length; i++) {
+    const a1 = Math.atan2(r[i - 1].y - r[i - 2].y, r[i - 1].x - r[i - 2].x), a2 = Math.atan2(r[i].y - r[i - 1].y, r[i].x - r[i - 1].x);
+    const d = Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1));
+    sharpest = Math.max(sharpest, Math.abs(d));
+    const t = Math.abs(d) > 1e-4 ? Math.sign(d) : 0;
+    if (t && prev && t !== prev) flips++;
+    if (t) prev = t;
+  }
+  return { flips, sharpest };
+};
+
+test('every river winds through several bends, smoothly, with no straight stiff runs or sharp corners', () => {
+  const { rivers } = riverNetwork();
+  rivers.forEach(r => {
+    const { flips, sharpest } = turns(r);
+    expect(flips).toBeGreaterThanOrEqual(3);
+    expect(sharpest).toBeLessThan(0.3); // no kinks between samples
+  });
+  expect(turns(rivers[0]).flips).toBeGreaterThanOrEqual(6);
+});
+
+test('rolling grassy hills scattered over the land, clear of water, mountains, pillars and each other', () => {
+  const l = createLowlands(new THREE.Group());
+  const hills = l.hills.filter(h => h.kind === 'roll');
+  expect(hills.length).toBeGreaterThanOrEqual(30);
+  const others = [
+    ...l.mountains.map(m => ({ x: m.position.x, z: m.position.z, foot: m.userData.foot })),
+    ...l.pillars.map(p => ({ x: p.position.x, z: p.position.z, foot: p.userData.width + 1 })),
+  ];
+  l.hills.forEach((h, i) => {
+    expect(nearWater(h.x, h.z, h.foot * 0.9)).toBe(false);
+    for (const o of others) expect(Math.hypot(h.x - o.x, h.z - o.z)).toBeGreaterThan((h.foot + o.foot) * 0.8);
+    for (let j = 0; j < i; j++) expect(Math.hypot(h.x - l.hills[j].x, h.z - l.hills[j].z)).toBeGreaterThan((h.foot + l.hills[j].foot) * 0.6); // neighbours may touch at the feet, like real rolling hills
+    const r = Math.hypot(h.x, h.z), surface = -30 - 600 + Math.sqrt(600 * 600 - r * r);
+    expect(Math.abs(h.baseY - surface)).toBeLessThan(1.5); // rooted on the curved ground
+  });
+  for (const h of hills) expect(h.height / (h.foot * 2)).toBeLessThan(0.45); // low and wide, rounded
+  // cheap: all hills are drawn in a couple of meshes
+  expect(l.group.children.filter(o => o.name.startsWith('Hills')).length).toBeLessThanOrEqual(2);
+});
+
+test('hill feet melt into the ground colour, like the mountains', () => {
+  const l = createLowlands(new THREE.Group());
+  const mesh = l.group.getObjectByName('HillsRolling');
+  const p = mesh.geometry.attributes.position, b = mesh.geometry.attributes.blend;
+  let foot = 0, n = 0;
+  for (let i = 0; i < p.count; i++) if (b.getW(i) > 0.9) foot++; else n++;
+  expect(foot).toBeGreaterThan(0);
+  expect(n).toBeGreaterThan(foot); // most of the hill is grass, only the rim blends
+});
+
+test('a few clusters of tall karst towers, like the hills of Guilin: steep rock faces, green crowns', () => {
+  const l = createLowlands(new THREE.Group());
+  const towers = l.hills.filter(h => h.kind === 'karst');
+  expect(towers.length).toBeGreaterThanOrEqual(10);
+  for (const t of towers) expect(t.height / (t.foot * 2)).toBeGreaterThan(0.8);
+  const mesh = l.group.getObjectByName('HillsKarst');
+  const g = mesh.geometry, p = g.attributes.position, b = g.attributes.blend;
+  let steepRock = 0, steep = 0, flatRock = 0, flat = 0;
+  const a = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); c.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a);
+    const ny = Math.abs(c.cross(d).normalize().y), rock = b.getY(i);
+    if (ny < 0.5) { steep++; steepRock += rock; } else if (ny > 0.85) { flat++; flatRock += rock; }
+  }
+  expect(steepRock / steep).toBeGreaterThan(0.5);
+  expect(flatRock / flat).toBeLessThan(0.3);
+});
+
+test('a waterfall pours down a mountain face from high up to a pool at its foot', () => {
+  const l = createLowlands(new THREE.Group());
+  expect(l.waterfalls.length).toBeGreaterThanOrEqual(1);
+  for (const w of l.waterfalls) {
+    const { top, bottom, mountain } = w.userData;
+    expect(top.y - bottom.y).toBeGreaterThan(mountain.userData.height * 0.4);
+    expect(Math.abs(bottom.y - mountain.position.y)).toBeLessThan(mountain.userData.height * 0.2);
+  }
+});

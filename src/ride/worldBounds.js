@@ -116,6 +116,14 @@ export function boundsFromWorld({ lowlands, archipelago }, { extra = MAIN_ISLAND
     const box = new Box3().setFromObject(m); // gunung bisa berupa grup (lereng, batu, salju)
     return { x: m.position.x, z: m.position.z, baseY: m.position.y, foot: m.userData.foot, height: box.max.y - m.position.y };
   });
+  // bukit rumput = kerucut landai; menara karst = tumpukan bola (dindingnya tegak, bukan kerucut)
+  const towers = [];
+  for (const h of lowlands?.hills ?? []) {
+    if (h.kind === 'karst') {
+      const n = Math.max(1, Math.ceil(h.height / (h.foot * 0.9)));
+      for (let j = 0; j <= n; j++) towers.push({ x: h.x, y: h.baseY + (h.height - h.foot * 0.4) * (j / n), z: h.z, r: h.foot * 0.85 });
+    } else mountains.push({ x: h.x, z: h.z, baseY: h.baseY, foot: h.foot, height: h.height });
+  }
   // tiap pulau: tumpukan bola dari puncak (lebar) sampai ujung batu yang menggantung (sempit), dari kotak aslinya
   const islands = [];
   const box = new Box3();
@@ -134,6 +142,6 @@ export function boundsFromWorld({ lowlands, archipelago }, { extra = MAIN_ISLAND
       islands.push({ x: cx, y, z: cz, r });
     }
   }
-  islands.push(...extra);
+  islands.push(...extra, ...towers);
   return { mountains, islands };
 }
