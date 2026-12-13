@@ -52,3 +52,62 @@ test('two rows of back spines run from the neck to the tail tip, shrinking towar
   expect(d.spines.count).toBeGreaterThanOrEqual(2 * 30);
   expect(d.feats.firstSpine).toBeGreaterThan(d.feats.lastSpine * 2);
 });
+
+// ---- tidur sepanjang cerita, bangun di bab terakhir, beristirahat di pulau tetangga
+import { wakeOf, restPose } from '../src/core/wyvernRest.js';
+import { stateAt } from './helpers.js';
+
+test('it sleeps through the story and wakes early in the last chapter', () => {
+  expect(wakeOf(stateAt('semi', 0.5))).toBe(0);
+  expect(wakeOf(stateAt('dingin', 0.5))).toBe(0);
+  expect(wakeOf(stateAt('rumah', 0.05))).toBe(0);
+  expect(wakeOf(stateAt('rumah', 0.2))).toBeGreaterThan(0.2);
+  expect(wakeOf(stateAt('rumah', 0.2))).toBeLessThan(0.8);
+  expect(wakeOf(stateAt('rumah', 0.3))).toBe(1);
+  expect(wakeOf(stateAt('rumah', 0.9))).toBe(1);
+});
+
+test('asleep it lies curled and breathes; awake its head is up and turns', () => {
+  const s = [0, 1, 2, 3].map(t => restPose(0, t)), a = [0, 3, 6, 9].map(t => restPose(1, t));
+  expect(s[0].lie).toBe(1);
+  expect(a[0].lie).toBe(0);
+  expect(Math.max(...s.map(p => p.breathe)) - Math.min(...s.map(p => p.breathe))).toBeGreaterThan(0.02);
+  expect(a[0].neckLift).toBeGreaterThan(s[0].neckLift + 0.5);
+  expect(Math.max(...a.map(p => p.headYaw)) - Math.min(...a.map(p => p.headYaw))).toBeGreaterThan(0.3);
+  expect(s[0].wingFold).toBe(1);
+  expect(a[0].wingFold).toBe(1);
+});
+
+test('the tail wave travels from the base to the tip', () => {
+  // a later joint repeats what an earlier joint did a moment before
+  const t = 4.2, lag = 16 * 0.025;
+  expect(restPose(1, t).tailWave(20)).toBeCloseTo(restPose(1, t - lag).tailWave(4), 5);
+  expect(Math.abs(restPose(1, t).tailWave(20) - restPose(1, t).tailWave(4))).toBeGreaterThan(1e-3);
+});
+
+test('it rests on the neighbour island in every chapter, on top of it', () => {
+  const parent = new THREE.Group(), perch = new THREE.Vector3(-17, 2, -11);
+  const w = createWyvern(parent, { perch });
+  for (const id of ['tumbuh', 'dingin', 'tumbang', 'rumah']) {
+    w.apply(stateAt(id, 0.5));
+    w.update(0.016, 5);
+    expect(w.group.visible).toBe(true);
+    expect(Math.hypot(w.group.position.x - perch.x, w.group.position.z - perch.z)).toBeLessThan(0.5);
+    expect(w.group.position.y).toBeGreaterThan(perch.y);
+  }
+});
+
+test('waking lifts the head well above where it slept', () => {
+  const w = createWyvern(new THREE.Group(), { perch: new THREE.Vector3(0, 0, 0) });
+  const headY = () => { w.group.updateMatrixWorld(true); return w.d.head.getWorldPosition(new THREE.Vector3()).y; };
+  w.apply(stateAt('panas', 0.5)); for (let i = 0; i < 200; i++) w.update(0.05, i * 0.05);
+  const asleep = headY();
+  w.apply(stateAt('rumah', 0.6)); for (let i = 0; i < 200; i++) w.update(0.05, 10 + i * 0.05);
+  expect(headY()).toBeGreaterThan(asleep + 1.2);
+});
+
+test('snow settles on it in winter', () => {
+  const w = createWyvern(new THREE.Group(), { perch: new THREE.Vector3(0, 0, 0) });
+  w.apply(stateAt('panas', 0.5)); expect(w.snow.value).toBe(0);
+  w.apply(stateAt('dingin', 0.6)); expect(w.snow.value).toBeGreaterThan(0.3);
+});

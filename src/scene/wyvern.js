@@ -1,7 +1,8 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, MeshStandardMaterial,
-  Skeleton, SkinnedMesh, Uint16BufferAttribute, Bone,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, MeshStandardMaterial, MeshBasicMaterial, Mesh, BoxGeometry,
+  Skeleton, SkinnedMesh, Uint16BufferAttribute, Bone, Quaternion, Vector3,
 } from 'three';
+import { wakeOf, restPose } from '../core/wyvernRest.js';
 import { mulberry32 } from '../core/scatter.js';
 import { farFog } from './lowlands.js';
 import {
@@ -461,20 +462,23 @@ export function buildWyvern(g) {
     }
   }
 
-  return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, spines, feats, zHead, zHip, T };
+  return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, spines, feats, zHead, zHip, T, rest: world };
 }
 
-/** Bahan dengan cahaya bara per titik: emisif dikali atribut `glow`; selaput: sisi bawah lebih terang. */
-function emberMaterial(opts, { underside = 1 } = {}) {
+/** Bahan dengan cahaya bara per titik: emisif dikali atribut `glow`; selaput: sisi bawah lebih terang; salju di bidang yang menghadap ke atas. */
+function emberMaterial(opts, { underside = 1, snow = { value: 0 } } = {}) {
   const mat = farFog(new MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, fog: true, emissive: new Color(PALETTE.ember), emissiveIntensity: 1.2, ...opts }), 0.26, 0.72, 0.12);
   const fog = mat.onBeforeCompile;
   mat.onBeforeCompile = shader => {
     fog(shader);
+    shader.uniforms.uSnow = snow;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+      .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;\nvarying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace('#include <common>', '#include <common>\nvarying float vGlow;\nvarying float vUp;\nuniform float uSnow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.9), uSnow * smoothstep(0.15, 0.7, vUp));')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow * (gl_FrontFacing ? ${(1 / underside).toFixed(3)} : 1.0);`);
   };
   const key = mat.customProgramCacheKey();
@@ -482,10 +486,25 @@ function emberMaterial(opts, { underside = 1 } = {}) {
   return mat;
 }
 
+// ---- pose istirahat: titik tujuan sendi (kerangka wyvern, sisi kiri; kanan dicerminkan x).
+// Rotasi tulang dihitung sekali dari titik-titik ini ("bidik"), lalu dibaur antara berbaring & berdiri.
+export const REST = {
+  stand: 1.92, lie: 0.88, // tinggi badan di atas tempat hinggap
+  // sayap terlipat: siku di atas sisi badan, pergelangan bertumpu di tanah di samping dada,
+  // jari-jari terlipat ke belakang-atas menyusuri sisi badan
+  wingLie: { elbow: [1.05, 1.2, 0.6], wrist: [1.25, -0.85, 2.0], fingers: [[-0.12, 0.5, -1], [-0.04, 0.36, -1], [0.05, 0.2, -1]] },
+  wingStand: { elbow: [1.0, 0.95, 0.75], wrist: [1.3, -1.82, 2.05], fingers: [[-0.1, 0.62, -1], [-0.03, 0.48, -1], [0.05, 0.32, -1]] },
+  // kaki belakang terlipat di bawah badan saat berbaring
+  legLie: (zHip) => [[0.95, -0.45, zHip + 0.6], [1.0, -0.86, zHip - 0.2], [1.0, -0.9, zHip + 0.42], [1.0, -0.92, zHip + 0.78]],
+};
+
+const mix = (a, b, t) => a + (b - a) * t;
+
 /**
- * Wyvern di adegan. Task ini: tubuh & kerangka saja; perilaku istirahat/terbang ditambahkan kemudian.
+ * Wyvern di adegan: tidur di pulau tetangga sepanjang cerita, bangun di bab terakhir.
+ * `perch`: titik dunia tempat ia berbaring; `facing`: arah moncong (radian, sumbu y).
  */
-export function createWyvern(parent, { genome: given } = {}) {
+export function createWyvern(parent, { genome: given, perch = null, facing = 2.3, reducedMotion = false } = {}) {
   const genome = given ?? wyvernGenome();
   const d = buildWyvern(genome);
   const geo = new BufferGeometry();
@@ -498,8 +517,9 @@ export function createWyvern(parent, { genome: given } = {}) {
   geo.addGroup(d.hide.count, d.membrane.count, 1);
   geo.computeVertexNormals();
 
-  const hideMat = emberMaterial({ roughness: 0.8 });
-  const memMat = emberMaterial({ roughness: 0.9, side: DoubleSide }, { underside: 6 });
+  const snow = { value: 0 };
+  const hideMat = emberMaterial({ roughness: 0.8 }, { snow });
+  const memMat = emberMaterial({ roughness: 0.9, side: DoubleSide }, { underside: 6, snow });
   const mesh = new SkinnedMesh(geo, [hideMat, memMat]);
   mesh.name = 'Wyvern';
   mesh.add(d.root);
@@ -512,8 +532,109 @@ export function createWyvern(parent, { genome: given } = {}) {
   group.name = 'WyvernRest';
   group.add(mesh);
   group.scale.setScalar(genome.scale);
+  group.rotation.y = facing;
   parent.add(group);
-  return { group, mesh, genome, d, bones: d.bones, materials: [hideMat, memMat] };
+  if (perch) group.position.copy(perch);
+
+  // sasaran sentuh: kotak sederhana di sekitar badan (raycast pada mesh berkulit mahal & tidak stabil)
+  const pick = new Mesh(new BoxGeometry(3.2, 2.4, 6), new MeshBasicMaterial({ visible: false }));
+  pick.name = 'WyvernPick';
+  pick.position.set(0, 0.2, 0.6);
+  group.add(pick);
+
+  let wake = 0, target = 0, mode = 'rest';
+  const P = REST;
+
+  // ---- bidik: quaternion lokal yang memutar arah istirahat tiap ruas ke arah tujuan
+  const W = d.rest; // posisi istirahat dunia (kerangka) per tulang
+  const vv = (a) => new Vector3(a[0], a[1], a[2]);
+  const restDir = (b, child) => vv(W.get(child)).sub(vv(W.get(b))).normalize();
+  /** chain: [{ bone, child, to: Vector3 arah tujuan }] urut induk → anak; parentQ: rotasi dunia induk pertama. */
+  const aim = (chain, parentQ = new Quaternion()) => {
+    const out = [];
+    let pq = parentQ.clone();
+    for (const { bone, child, to } of chain) {
+      const qw = new Quaternion().setFromUnitVectors(restDir(bone, child), to.clone().normalize());
+      out.push({ bone, q: pq.clone().invert().multiply(qw) });
+      pq = qw;
+    }
+    return out;
+  };
+  const mir = (a, s) => [a[0] * s, a[1], a[2]];
+  const wingSet = (cfg) => d.wings.flatMap(w => {
+    const s = w.s;
+    const sh = vv(W.get(w.shoulder)), E = vv(mir(cfg.elbow, s)), Wr = vv(mir(cfg.wrist, s));
+    const base = aim([
+      { bone: w.shoulder, child: w.elbow, to: E.clone().sub(sh) },
+      { bone: w.elbow, child: w.wrist, to: Wr.clone().sub(E) },
+    ]);
+    const elbowQ = new Quaternion().setFromUnitVectors(restDir(w.shoulder, w.elbow), E.clone().sub(sh).normalize());
+    const wristQ = new Quaternion().setFromUnitVectors(restDir(w.elbow, w.wrist), Wr.clone().sub(E).normalize());
+    void elbowQ;
+    // pergelangan ikut lengan bawah (tanpa putaran sendiri); tiap jari dibidik ke arah lipatannya
+    const wristLocal = { bone: w.wrist, q: new Quaternion() };
+    const fingers = w.fingers.map((fb, f) => {
+      const child = fb[1];
+      const qw = new Quaternion().setFromUnitVectors(restDir(fb[0], child), vv(mir(cfg.fingers[f], s)).normalize());
+      return { bone: fb[0], q: wristQ.clone().invert().multiply(qw) };
+    });
+    return [...base, wristLocal, ...fingers];
+  });
+  const legSet = () => d.legs.flatMap(L => {
+    const pts = P.legLie(d.zHip).map(p => vv(mir(p, L.side)));
+    const J0 = vv(W.get(L.hip));
+    const seq = [J0, ...pts];
+    const bonesSeq = [[L.hip, L.knee], [L.knee, L.ankle], [L.ankle, L.foot], [L.foot, L.toe]];
+    return aim(bonesSeq.map(([bone, child], k) => ({ bone, child, to: seq[k + 1].clone().sub(seq[k]) })));
+  });
+  const WING_LIE = wingSet(P.wingLie), WING_STAND = wingSet(P.wingStand);
+  const LEG_LIE = legSet();
+  const ID = new Quaternion();
+
+  function applyRest(t) {
+    const pose = restPose(wake, reducedMotion ? 0 : t);
+    const lie = pose.lie;
+    if (perch) group.position.copy(perch);
+    group.position.y += mix(P.stand, P.lie, lie) + pose.breathe * 0.6;
+    d.root.rotation.x = -0.1 * (1 - lie);
+    d.spine1.rotation.x = -pose.breathe;
+    // leher: tidur → turun & melingkar ke samping, kepala di tanah dekat lengan; bangun → huruf S, kepala tegak
+    const n = d.neck.length;
+    d.neck.forEach((b, k) => {
+      const f = k / (n - 1);
+      const sleepX = 0.055 + 0.05 * f, sleepY = 0.1;
+      const awakeX = f < 0.5 ? -0.13 : 0.1;
+      b.rotation.set(mix(sleepX, awakeX, pose.neckLift), mix(sleepY, pose.headYaw / n, pose.neckLift), 0);
+    });
+    d.head.rotation.set(mix(0.25, -0.05, pose.neckLift), pose.headYaw * 0.35, mix(0.35, 0, pose.neckLift));
+    d.jaw.rotation.x = 0;
+    // ekor: melingkar ke sisi yang sama saat tidur, bergoyang seperti gelombang
+    d.tail.forEach((b, k) => {
+      const f = k / (d.tail.length - 1);
+      b.rotation.set(mix(0.0, 0.02, 1 - lie) - 0.01, mix(0.1, 0.015, 1 - lie) + pose.tailWave(k) * (0.3 + 0.7 * f), 0);
+    });
+    // kaki: terlipat saat berbaring, lurus saat berdiri
+    LEG_LIE.forEach(({ bone, q }) => bone.quaternion.slerpQuaternions(ID, q, lie));
+    // sayap terlipat, bertumpu di pergelangan
+    WING_LIE.forEach(({ bone, q }, i) => bone.quaternion.slerpQuaternions(WING_STAND[i].q, q, lie));
+  }
+
+  return {
+    group, mesh, genome, d, bones: d.bones, pick, snow, materials: [hideMat, memMat],
+    get wake() { return wake; },
+    get mode() { return mode; },
+    setMode(m) { mode = m; },
+    apply(state) {
+      target = wakeOf(state);
+      snow.value = Math.min(1, (state.snowCover ?? 0)) * 0.75;
+    },
+    update(dt, t) {
+      // bangun mengikuti scroll, tetapi dihaluskan supaya lompatan bab tidak membuatnya tersentak
+      wake += (target - wake) * Math.min(1, dt * 3);
+      if (Math.abs(target - wake) < 1e-3) wake = target;
+      if (mode === 'rest') applyRest(t);
+    },
+  };
 }
 
 void norm4; void len;

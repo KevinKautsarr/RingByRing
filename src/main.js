@@ -12,6 +12,7 @@ import { createHabitatController } from './scene/habitatController.js';
 import { createParticles } from './scene/particles.js';
 import { createEnvironment } from './scene/environment.js';
 import { createDragon, hatchlingGenome } from './scene/dragon.js';
+import { createWyvern } from './scene/wyvern.js';
 import { createSky } from './scene/sky.js';
 import { createFauna } from './scene/fauna.js';
 import { createAmbient } from './scene/ambient.js';
@@ -151,6 +152,7 @@ if (motion.parallax) {
 let debug = null;
 let dragonRef = null;
 let hatchlingRef = null;
+let wyvernRef = null;
 let island = null;
 let environment = null;
 const controllers = [];
@@ -351,6 +353,13 @@ async function setup3d(assets, signal) {
   controllers.push(hatchling);
   animated.push({ update: (dt, t) => hatchling.update(dt, t) });
   hatchlingRef = hatchling;
+  // wyvern bara: tidur di pulau tetangga sepanjang cerita, bangun di bab terakhir (bisa ditunggangi di laptop)
+  const perch = environment.archipelago.perch;
+  // menghadap pulau utama, sedikit menyamping supaya siluetnya terbaca dari kamera cerita
+  const wyvern = createWyvern(stage.scene, { perch, facing: Math.atan2(-perch.x, -perch.z) - 0.5, reducedMotion: motion.reducedMotion });
+  controllers.push(wyvern);
+  animated.push(wyvern);
+  wyvernRef = wyvern;
   // kawanan-kawanan kecil nun jauh yang berputar mengitari gunung api, tebing batu & perbukitan
   const peaks = environment.lowlands.mountains;
   const around = kind => peaks.filter(m => m.userData.kind === kind);
@@ -400,7 +409,7 @@ async function setup3d(assets, signal) {
       targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
-    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; }, get hatchling() { return hatchlingRef; } };
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; }, get hatchling() { return hatchlingRef; }, get wyvern() { return wyvernRef; } };
   }
 
   await warmUp(signal);
