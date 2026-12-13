@@ -36,7 +36,7 @@ import { createFlock } from './scene/flock.js';
 import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
 import { activeHotspots } from './core/hotspots.js';
-import { canRide } from './core/device.js';
+import { canRide, rideAllowed } from './core/device.js';
 import { edgePoint } from './core/edgeHint.js';
 import { orbitPosition } from './core/orbit.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
@@ -67,6 +67,7 @@ bindChapterKeys(window, {
   current: () => keyTarget ?? activeChapter,
   // setelah bab terakhir: lanjut ke tur penghuni lalu epilog (akhir cerita)
   go: i => {
+    if (ride) return; // menunggang: panah untuk terbang, bukan pindah bab
     keyTarget = Math.min(i, CHAPTERS.length - 1);
     clearTimeout(keyTimer);
     keyTimer = setTimeout(() => { keyTarget = null; }, 1200); // scroll manual setelahnya kembali dihormati
@@ -96,8 +97,40 @@ const anchors = {}; // nama → (Vector3) => Vector3 (posisi dunia)
 const rideDevice = () => canRide({ fine: matchMedia('(pointer: fine)').matches, coarse: matchMedia('(pointer: coarse)').matches, width: innerWidth });
 let rideOk = rideDevice();
 addEventListener('resize', () => { rideOk = rideDevice(); });
-/** Diisi pada tahap berikutnya: memuat & memulai mode tunggang. */
-let requestRide = () => {};
+// mode tunggang (kode dimuat saat diminta); `ride` aktif = scroll terkunci & kamera milik naga
+let ride = null;
+let rideLoading = false;
+/** Memuat & memulai mode tunggang. Esc selama memuat membatalkan; di luar bab terakhir ditolak. */
+async function requestRide() {
+  if (ride || rideLoading || !stage || !wyvernRef || !environment) return;
+  if (!rideAllowed(getSceneState(progress), rideOk)) return;
+  rideLoading = true;
+  let abort = false;
+  const esc = e => { if (e.key === 'Escape') abort = true; };
+  addEventListener('keydown', esc);
+  const rl = createLoader(document.body);
+  rl.setProgress(0.3);
+  wyvernRef.wakeUp();
+  try {
+    const { startRide } = await import('./ride/rideMode.js');
+    rl.setProgress(1);
+    rl.done();
+    if (abort || !rideAllowed(getSceneState(progress), rideOk)) { wyvernRef.sleep(); return; }
+    const at = progress;
+    ride = startRide({
+      stage, viewport, wyvern: wyvernRef, world: environment, motion, scroll, ui, progress: at,
+      storyShot: () => sampleCamera(at),
+      onEnd: () => { ride = null; targetProgress = progress = at; },
+    });
+  } catch (err) {
+    console.warn('[lingkar-waktu] mode tunggang gagal dimuat:', err);
+    rl.fail("Couldn't start the ride. Try again in a moment.");
+    wyvernRef.sleep();
+  } finally {
+    rideLoading = false;
+    removeEventListener('keydown', esc);
+  }
+}
 function runAction(action) {
   if (action === 'ride') { requestRide(); return; }
   if (action === 'shake') { scene3d.tree?.shake(); scene3d.particles?.burst(); return; }
@@ -178,7 +211,8 @@ function frame(now) {
   const ratio = governor?.sample(rawDt * 1000);
   if (ratio) stage.setPixelRatio(ratio);
   const t = timer.getElapsed();
-  progress = motion.reducedMotion ? targetProgress : smoothProgress(progress, targetProgress, dt);
+  // menunggang: cerita berhenti di tempatnya (scroll terkunci)
+  if (!ride) progress = motion.reducedMotion ? targetProgress : smoothProgress(progress, targetProgress, dt);
   const state = getSceneState(progress);
 
   applyTextState(sections, state, epilogue);
@@ -198,16 +232,20 @@ function frame(now) {
   pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 4);
   pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 4);
   const shake = motion.shake ? 0.03 * state.lightning : 0;
-  const scrolling = Math.abs(targetProgress - progress) > 2e-4;
-  const yaw = view.update(dt, state, scrolling);
-  const shot = sampleCamera(progress);
-  if (debugShot) Object.assign(shot, debugShot);
-  if (yaw || view.pitch) shot.position = orbitPosition(shot.position, shot.target, yaw, view.pitch);
-  stage.setCamera(shot, [
-    idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
-    idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
-    idle[2],
-  ]);
+  const rideShot = ride?.frame(dt, t);
+  if (rideShot) stage.setCamera(rideShot);
+  else {
+    const scrolling = Math.abs(targetProgress - progress) > 2e-4;
+    const yaw = view.update(dt, state, scrolling);
+    const shot = sampleCamera(progress);
+    if (debugShot) Object.assign(shot, debugShot);
+    if (yaw || view.pitch) shot.position = orbitPosition(shot.position, shot.target, yaw, view.pitch);
+    stage.setCamera(shot, [
+      idle[0] + pointer.sx * 0.15 + (Math.random() - 0.5) * shake,
+      idle[1] - pointer.sy * 0.15 + (Math.random() - 0.5) * shake,
+      idle[2],
+    ]);
+  }
 
   if (island) island.position.y = ambient.islandOffset(t);
   windUniforms.uWind.value = motion.reducedMotion ? 0 : state.atmosphere.wind;
@@ -220,7 +258,7 @@ function frame(now) {
   if (state.residentLabels > 0 && residentAnchors.length) {
     residentLabels.update(state, residentAnchors.map(a => projectToScreen(a, stage.camera)));
   } else residentLabels.update(state, []);
-  hotspots.update(activeHotspots(state, { canRide: rideOk }), h => {
+  if (!ride) hotspots.update(activeHotspots(state, { canRide: rideOk }), h => {
     const f = anchors[h.anchor];
     if (!f) return null;
     const world = f(projVec2);
@@ -250,7 +288,7 @@ const raycaster = new Raycaster();
 const ndc = new Vector2();
 const HOTSPOT_FOR = { robin: 'robin', squirrel: 'squirrel', owl: 'owl', woodpecker: 'woodpecker' };
 function pickAt(x, y) {
-  if (!stage || !island) return;
+  if (!stage || !island || ride || rideLoading) return;
   ndc.set((x / viewport.w) * 2 - 1, -(y / viewport.h) * 2 + 1);
   raycaster.setFromCamera(ndc, stage.camera);
   const targets = [];
@@ -427,7 +465,7 @@ async function setup3d(assets, signal) {
       targetProgress = progress = p;
     };
     debug = createDebugPanel({ renderer: stage.renderer, onProgress: jump });
-    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; }, get hatchling() { return hatchlingRef; }, get wyvern() { return wyvernRef; } };
+    window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; }, get hatchling() { return hatchlingRef; }, get wyvern() { return wyvernRef; }, get ride() { return ride; } };
   }
 
   await warmUp(signal);
@@ -502,6 +540,7 @@ const resize = () => {
   viewport.w = w; viewport.h = h;
   stage.sized = true;
   stage.resize(w, h);
+  ride?.resize();
 };
 const loader = createLoader(document.body);
 boot({

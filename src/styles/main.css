@@ -438,3 +438,41 @@ body.is-text-hidden .chapter__text, body.is-text-hidden .epilogue { visibility: 
   .spot-card { transition: opacity 0.2s ease; transform: none; }
   .view-dock__hint { transition: none; }
 }
+
+/* ---- tunggang naga (laptop): cerita disembunyikan, hanya naga, langit & kendali */
+body.is-riding #story, body.is-riding .nav, body.is-riding .view-dock, body.is-riding .spots,
+body.is-riding .spot-card, body.is-riding .scroll-hint, body.is-riding .residents, body.is-riding .restart,
+body.is-riding .epilogue { opacity: 0 !important; visibility: hidden; pointer-events: none !important; transition: opacity 0.4s ease, visibility 0s 0.4s; }
+body.is-riding #scene { cursor: grab; }
+body.is-riding #scene:active { cursor: grabbing; }
+.ride-hud { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; }
+.ride-hud.is-on { opacity: 1; }
+.ride-hud__hint {
+  position: absolute; left: 24px; bottom: 24px; padding: 16px 20px; border-radius: 18px;
+  background: rgba(244, 239, 230, 0.94); color: var(--ink);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 18px 40px -18px rgba(20, 26, 22, 0.45);
+  transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ride-hud__hint.is-faded { opacity: 0; transform: translateY(8px); }
+.ride-hud__keys { margin: 6px 0 0; display: grid; gap: 6px; font: 400 14px/1.4 'Inter Variable', system-ui, sans-serif; color: #33403a; }
+.ride-hud__keys div { display: grid; grid-template-columns: 112px auto; align-items: center; gap: 12px; }
+.ride-hud__keys dt { display: flex; gap: 4px; font-weight: 500; }
+.ride-hud__keys dd { margin: 0; }
+.ride-hud kbd {
+  min-width: 26px; padding: 2px 7px; border-radius: 6px; text-align: center;
+  border: 1px solid rgba(31, 42, 36, 0.22); border-bottom-width: 2px; background: rgba(255, 255, 255, 0.6);
+  font: 500 12px/18px 'Inter Variable', system-ui, sans-serif; color: var(--ink);
+}
+.ride-hud__land {
+  position: absolute; right: 24px; top: 24px; min-height: 44px; padding: 0 22px; border-radius: 999px;
+  border: 0; background: rgba(244, 239, 230, 0.94); color: var(--ink); pointer-events: auto; cursor: pointer;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 18px 40px -18px rgba(20, 26, 22, 0.45);
+  font: 500 15px/1 'Inter Variable', system-ui, sans-serif;
+}
+.ride-hud__land:hover { background: var(--paper); }
+.ride-hud__land:focus-visible { outline: 2px solid var(--moss); outline-offset: 3px; }
+.ride-hud__land:disabled { cursor: default; opacity: 0.75; }
+.ride-hud__live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .ride-hud, .ride-hud__hint { transition: none; } }

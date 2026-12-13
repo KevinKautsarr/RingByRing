@@ -43,11 +43,18 @@ export function createFlight({ position, heading = 0 }, {
     state.flap += (flapTo - state.flap) * ease(2.5, dt);
 
     // kecepatan: maju + vertikal + dorongan batas
-    const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     if (bounds) {
       bounds.push(state.position, pushAcc);
       drift.x += pushAcc.x * dt; drift.y += pushAcc.y * dt; drift.z += pushAcc.z * dt;
+      // dorongan mendatar membelokkan naga dengan lembut menjauhi batas (bukan dinding yang menahan)
+      const ph = Math.hypot(pushAcc.x, pushAcc.z);
+      if (ph > 0.5) {
+        let dh = Math.atan2(pushAcc.x, pushAcc.z) - state.heading;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        state.heading += dh * ease(Math.min(2.2, ph / 20), dt);
+      }
     }
+    const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     const k = Math.exp(-1.5 * dt);
     drift.x *= k; drift.y *= k; drift.z *= k;
     let vx = fx * state.speed + drift.x, vz = fz * state.speed + drift.z, v = vy + drift.y;

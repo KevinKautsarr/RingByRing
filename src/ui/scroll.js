@@ -55,8 +55,8 @@ export function initScroll({ trigger, motion, onProgress, fade = swap => swap() 
     scrollToChapter(index) {
       this.scrollToProgress(chapterRestProgress(index));
     },
-    scrollToProgress(p) {
-      window.scrollTo({ top: yFor(p), behavior: motion.reducedMotion ? 'auto' : 'smooth' });
+    scrollToProgress(p, behavior = motion.reducedMotion ? 'auto' : 'smooth') {
+      window.scrollTo({ top: yFor(p), behavior });
     },
     refresh() {
       ScrollTrigger.refresh();

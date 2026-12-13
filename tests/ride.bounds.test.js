@@ -48,11 +48,11 @@ test('bounds read from the real world: every mountain gets its true height, ever
   const THREE = await import('three');
   const { createLowlands } = await import('../src/scene/lowlands.js');
   const { createArchipelago } = await import('../src/scene/archipelago.js');
-  const { boundsFromWorld } = await import('../src/ride/worldBounds.js');
+  const { boundsFromWorld, MAIN_ISLAND } = await import('../src/ride/worldBounds.js');
   const root = new THREE.Group();
   const lowlands = createLowlands(root), archipelago = createArchipelago(root);
   const d = boundsFromWorld({ lowlands, archipelago });
   expect(d.mountains.length).toBe(lowlands.mountains.length);
   for (const m of d.mountains) { expect(m.height).toBeGreaterThan(5); expect(m.foot).toBeGreaterThan(0); }
-  expect(d.islands.length).toBe(archipelago.islands.length + (archipelago.distant?.length ?? 0) + 1);
+  expect(d.islands.length).toBe(archipelago.islands.length + (archipelago.distant?.length ?? 0) + MAIN_ISLAND.length);
 });

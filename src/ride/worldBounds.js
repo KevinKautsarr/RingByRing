@@ -107,7 +107,10 @@ export function createWorldBounds({
  * Deskriptor batas dari dunia yang sudah ada: gunung daratan bawah (posisi, kaki, tinggi dari bounding box),
  * pulau-pulau kepulauan (posisi, ukuran × 1,2) dan pulau utama.
  */
-export function boundsFromWorld({ lowlands, archipelago }, { island = { x: 0, y: -2, z: 0, r: 6 } } = {}) {
+/** Pulau utama sebagai tiga bola: tanah & batu di bawahnya, ujung batu yang meruncing, tajuk pohon. */
+export const MAIN_ISLAND = [{ x: 0, y: -3, z: 0, r: 5.5 }, { x: 0, y: -9, z: 0, r: 3 }, { x: 0, y: 5, z: 0, r: 4.5 }];
+
+export function boundsFromWorld({ lowlands, archipelago }, { extra = MAIN_ISLAND } = {}) {
   const mountains = (lowlands?.mountains ?? []).map(m => {
     m.updateMatrixWorld(true);
     const box = new Box3().setFromObject(m); // gunung bisa berupa grup (lereng, batu, salju)
@@ -116,6 +119,6 @@ export function boundsFromWorld({ lowlands, archipelago }, { island = { x: 0, y:
   const islands = [...(archipelago?.islands ?? []), ...(archipelago?.distant ?? [])].map(i => ({
     x: i.position.x, y: i.position.y - i.userData.size * 0.6, z: i.position.z, r: i.userData.size * 1.2,
   }));
-  islands.push(island);
+  islands.push(...extra);
   return { mountains, islands };
 }

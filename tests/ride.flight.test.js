@@ -87,3 +87,21 @@ test('full speed into a mountain slides along it instead of stopping dead', () =
   expect(f.state.speed).toBeGreaterThan(6);
   expect(travelled).toBeGreaterThan(6 * 26 * 0.5); // kept moving, not pinned against the rock
 });
+
+test('holding full speed at the side edge turns it softly back inward instead of pinning it to a wall', () => {
+  const bounds = createWorldBounds();
+  const f = createFlight({ position: { x: 0, y: 20, z: 150 }, heading: 0 }); // flying straight out (+z)
+  let travelled = 0, maxR = 0;
+  const last = { ...f.state.position };
+  for (let t = 0; t < 20; t += 1 / 60) {
+    f.step({ throttle: 1, turn: 0, climb: 0 }, 1 / 60, bounds);
+    const p = f.state.position;
+    maxR = Math.max(maxR, Math.hypot(p.x, p.z));
+    travelled += Math.hypot(p.x - last.x, p.z - last.z);
+    Object.assign(last, p);
+  }
+  expect(maxR).toBeLessThanOrEqual(185 + 1e-6);
+  expect(travelled).toBeGreaterThan(20 * 20); // kept flying at speed the whole time
+  const p = f.state.position;
+  expect(Math.hypot(p.x, p.z)).toBeLessThan(175); // it came back inward
+});
