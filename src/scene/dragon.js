@@ -52,6 +52,7 @@ export function hatchlingGenome(seed = 3) {
     dir: 1,
     phases: [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3],
     scale: 0.24,
+    frill: 0.4, // mahkota baru tumbuh: bonggol duri kecil
   };
 }
 
@@ -76,6 +77,7 @@ export function dragonGenome(seed = 7) {
     dir: r() < 0.5 ? 1 : -1,
     phases: [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3],
     scale: 0.55,
+    frill: 1, // mahkota & surai duri penuh
   };
 }
 
@@ -369,6 +371,8 @@ function buildDragon(g) {
       if (Math.floor(z / 0.24) % 2) c.multiplyScalar(1.08);
     }
     if (up > 0.9) c.multiplyScalar(0.88); // garis punggung
+    // sisik: bidang-bidang berselang terang/gelap, rapat seperti sisik reptil
+    if (up > -0.55) c.multiplyScalar((Math.floor(z / 0.16) + Math.floor((th + 7) / 0.42)) & 1 ? 0.93 : 1.05);
     return jitter(c, 0.06);
   };
 
@@ -651,6 +655,72 @@ function buildDragon(g) {
     }
   }
 
+  // ---- mahkota, pipi, alis & surai: duri-duri yang membingkai kepala dan leher
+  const feats = { crown: 0, cheek: 0, brow: 0, mane: 0, crownSize: 0 };
+  const Fr = g.frill ?? 1;
+  // sewarna kulit punggung, bersemu warna duri: terbaca sebagai sisik yang memanjang, bukan tulang
+  const quillCol = k => jitter(tmp.copy(pal.back).lerp(pal.plate, 0.3 + 0.2 * (k % 2)).multiplyScalar(0.95), 0.08);
+  // mahkota: dua lapis duri dari tepi belakang tengkorak, menyebar ke belakang & keluar seperti kipas
+  for (const [row, zc, n, len0] of [[0, zHead + 0.08, 5, 0.85], [1, zHead + 0.22, 4, 0.55]]) {
+    const [w, h, yc] = profile(zc);
+    for (const s of [1, -1]) {
+      for (let k = 0; k < n; k++) {
+        const phi = -0.35 + (k + (row ? 0.5 : 0)) / n * (Math.PI / 2 + 0.25); // dari sisi bawah sampai puncak
+        const base = [s * w * Math.cos(phi) * 0.92, yc + h * Math.sin(phi) * 0.92, zc];
+        const L = Fr * len0 * (0.55 + 0.45 * Math.sin(phi + 0.6)) * (0.9 + 0.2 * rand());
+        const dir = nrm([s * Math.cos(phi) * 1.1, Math.sin(phi) * 0.7 + 0.2, -1]);
+        claw(hide, base, add(base, mul(dir, L)), 0.09 * Math.max(0.6, Fr), wh, quillCol(k + row));
+        feats.crown++;
+        feats.crownSize = Math.max(feats.crownSize, L);
+      }
+    }
+  }
+  const [cw, ch, cy] = profile(zHead + 0.08);
+  claw(hide, [0, cy + ch * 0.95, zHead + 0.12], [0, cy + ch + 0.45 * Fr, zHead - 0.55 * Fr], 0.09, wh, quillCol(0));
+  feats.crown++;
+  void cw;
+  for (const s of [1, -1]) {
+    // pipi & rahang: deret duri pendek menyapu ke belakang-luar; yang di depan ikut rahang
+    for (let k = 0; k < 6; k++) {
+      const z = zHead + 0.62 - k * 0.13;
+      const [w, h, yc] = profile(z);
+      const base = [s * w * 0.92, yc - h * 0.45, z];
+      const L = (0.16 + 0.05 * k) * Math.max(0.5, Fr);
+      const tip = add(base, mul(nrm([s * 0.7, -0.2, -1]), L));
+      claw(hide, base, tip, 0.05, z > zHead + 0.2 ? solo(idx(jaw)) : wh, quillCol(k));
+      feats.cheek++;
+    }
+    // alis: tiga duri kecil di atas mata
+    for (let k = 0; k < 3; k++) {
+      const z = zHead + 0.5 - k * 0.1;
+      const [w, h, yc] = profile(z);
+      const base = [s * (w - 0.08), yc + h * 0.88, z];
+      claw(hide, base, add(base, mul(nrm([s * 0.35, 0.55, -0.8]), (0.12 + 0.04 * k) * Math.max(0.6, Fr))), 0.04, wh, quillCol(k + 1));
+      feats.brow++;
+    }
+  }
+  // surai: deret duri rapat di atas leher (besar dekat kepala), plus dua deret kecil di sisi leher
+  const zm0 = zHead - 0.12, zm1 = zChest + g.neck * 0.5;
+  const MANE = 12;
+  for (let k = 0; k < MANE; k++) {
+    const f = k / (MANE - 1);
+    const z = zm0 + (zm1 - zm0) * f;
+    const [w, h, yc] = profile(z);
+    const wz = axialW(z);
+    const H = Fr * (0.5 - 0.25 * f) * (0.9 + 0.2 * rand());
+    const top = [0, yc + h * 0.98, z];
+    claw(hide, top, add(top, [0, H, -H * 0.85]), 0.08, wz, quillCol(k));
+    feats.mane++;
+    if (k % 2 === 0) {
+      for (const s of [1, -1]) {
+        const a = 0.85;
+        const b = [s * w * Math.sin(a), yc + h * Math.cos(a), z];
+        claw(hide, b, add(b, mul(nrm([s * 0.6, 0.35, -0.9]), H * 0.5)), 0.05, wz, quillCol(k + 1));
+        feats.mane++;
+      }
+    }
+  }
+
   // ---- lempeng & duri punggung: dari tengah leher sampai dua pertiga ekor, membesar di bahu & pinggul
   const z0 = zChest + g.neck * 0.55, z1 = zHip - g.tail * 0.7;
   for (let k = 0; k < g.plates; k++) {
@@ -668,7 +738,7 @@ function buildDragon(g) {
     hide.tri(Bk, Rm, A, col); hide.tri(Rm, F, A, col.clone().multiplyScalar(0.9));
   }
 
-  return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings };
+  return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, feats };
 }
 
 /** Cakar/gigi/taji: kerucut 4 sisi dari `a` ke ujung `b`. */
@@ -819,7 +889,7 @@ export function createDragon(parent, { seed = 7, reducedMotion = false, genome: 
   };
 
   return {
-    group, mesh, genome, skeleton: mesh.skeleton, motion,
+    group, mesh, genome, skeleton: mesh.skeleton, motion, features: d.feats,
     /** Induk: awasi naga ini (biasanya anaknya). */
     watch(other) { watched = other; },
     apply(state) {

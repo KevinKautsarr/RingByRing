@@ -294,3 +294,33 @@ test('the parent calls and the hatchling answers a moment later', () => {
     expect(reply - c).toBeLessThan(1.5);
   }
 });
+
+// ---- detail kepala & leher
+test('a detailed head and neck: a crown of quills, spiky cheeks along the jaw, brow spikes and a spiny mane', () => {
+  const f = make().features;
+  expect(f.crown).toBeGreaterThanOrEqual(14);
+  expect(f.cheek).toBeGreaterThanOrEqual(10);
+  expect(f.brow).toBeGreaterThanOrEqual(4);
+  expect(f.mane).toBeGreaterThanOrEqual(16);
+});
+
+test('the crown flares out around the skull, and the front cheek spines move with the jaw', () => {
+  const d = make();
+  const names = d.mesh.skeleton.bones.map(b => b.name);
+  const head = names.indexOf('head'), jaw = names.indexOf('jaw');
+  const pos = d.mesh.geometry.attributes.position, si = d.mesh.geometry.attributes.skinIndex, sw = d.mesh.geometry.attributes.skinWeight;
+  let widest = 0, onJaw = 0;
+  for (let i = 0; i < pos.count; i++) {
+    if (si.getX(i) === head && sw.getX(i) > 0.99) widest = Math.max(widest, Math.abs(pos.getX(i)));
+    if (si.getX(i) === jaw && sw.getX(i) > 0.99) onJaw++;
+  }
+  expect(widest).toBeGreaterThan(0.75); // the skull itself is ~0.37 wide each side
+  expect(onJaw).toBeGreaterThanOrEqual(10 * 12 + 8 * 12); // ten lower teeth plus at least four jaw spines a side (12 vertices each)
+});
+
+test('the hatchling has only a small crown: nubs, not a full frill', () => {
+  const adult = make();
+  const baby = createDragon(new THREE.Group(), { genome: hatchlingGenome(3) });
+  expect(baby.features.crown).toBeGreaterThan(0);
+  expect(baby.features.crownSize).toBeLessThan(adult.features.crownSize * 0.6);
+});
