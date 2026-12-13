@@ -36,6 +36,7 @@ import { createFlock } from './scene/flock.js';
 import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
 import { activeHotspots } from './core/hotspots.js';
+import { canRide } from './core/device.js';
 import { orbitPosition } from './core/orbit.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
@@ -90,7 +91,14 @@ const restart = createRestartButton(ui, {
 // ---- interaksi: titik "ketuk untuk tahu", hewan yang bisa disentuh, putar pandangan, sembunyikan teks
 const scene3d = { tree: null, guests: null, habitat: null, particles: null, germination: null, seed: null };
 const anchors = {}; // nama → (Vector3) => Vector3 (posisi dunia)
+// tunggang naga: khusus laptop (dicek saat mulai & tiap ukuran jendela berubah)
+const rideDevice = () => canRide({ fine: matchMedia('(pointer: fine)').matches, coarse: matchMedia('(pointer: coarse)').matches, width: innerWidth });
+let rideOk = rideDevice();
+addEventListener('resize', () => { rideOk = rideDevice(); });
+/** Diisi pada tahap berikutnya: memuat & memulai mode tunggang. */
+let requestRide = () => {};
 function runAction(action) {
+  if (action === 'ride') { requestRide(); return; }
   if (action === 'shake') { scene3d.tree?.shake(); scene3d.particles?.burst(); return; }
   // tamu pohon lebih dulu; bila tamu itu masih bereaksi, ketukan diabaikan (bukan dialihkan)
   if (scene3d.guests && action in scene3d.guests.objects) { scene3d.guests.poke(action); return; }
@@ -211,7 +219,7 @@ function frame(now) {
   if (state.residentLabels > 0 && residentAnchors.length) {
     residentLabels.update(state, residentAnchors.map(a => projectToScreen(a, stage.camera)));
   } else residentLabels.update(state, []);
-  hotspots.update(activeHotspots(state), h => {
+  hotspots.update(activeHotspots(state, { canRide: rideOk }), h => {
     const f = anchors[h.anchor];
     return f ? projectPoint(f(projVec2), stage.camera) : null;
   });
@@ -245,6 +253,7 @@ function pickAt(x, y) {
   if (hb) for (const r of hb.residents) add(r.object, () => hb.poke(r.id));
   const state = getSceneState(progress);
   if (state.chapter.id === 'biji' && scene3d.seed) add(scene3d.seed, () => hotspots.show('seed'));
+  if (rideOk && wyvernRef && activeHotspots(state, { canRide: true }).some(h => h.id === 'ride')) add(wyvernRef.pick, () => { hotspots.show('ride'); runAction('ride'); });
   if (state.chapter.id === 'gugur' && scene3d.treeRoot) add(scene3d.treeRoot, () => { runAction('shake'); hotspots.show('colour'); });
   let best = null;
   for (const tgt of targets) {
@@ -360,6 +369,7 @@ async function setup3d(assets, signal) {
   controllers.push(wyvern);
   animated.push(wyvern);
   wyvernRef = wyvern;
+  anchors.wyvern = v => wyvern.group.localToWorld(v.set(0, 1.4, 1.2));
   // kawanan-kawanan kecil nun jauh yang berputar mengitari gunung api, tebing batu & perbukitan
   const peaks = environment.lowlands.mountains;
   const around = kind => peaks.filter(m => m.userData.kind === kind);

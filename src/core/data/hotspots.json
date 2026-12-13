@@ -122,5 +122,16 @@
     "title": "The same hole, a new tenant",
     "body": "This is the hole the woodpecker carved and the owl slept in. Now that the trunk lies on the ground, a wood mouse nests inside: dry, hidden, and too small a door for the owl.",
     "action": "mouse"
+  },
+  {
+    "id": "ride",
+    "chapter": "rumah",
+    "anchor": "wyvern",
+    "window": [0.3, 1.06],
+    "desktopOnly": true,
+    "action": "ride",
+    "label": "Ride the dragon",
+    "title": "Ride the dragon",
+    "body": "Climb on and fly. W and S set your speed, A and D turn, Space and Shift go up and down. Drag to look around, Esc to land."
   }
 ]

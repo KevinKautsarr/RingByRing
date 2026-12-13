@@ -30,7 +30,7 @@ export function createHotspots(root, { onAction = () => {} } = {}) {
   const buttons = new Map(); // id → { el, data }
   let openId = null;
 
-  const AGAIN = { robin: 'Make it sing', squirrel: 'Say hello', shake: 'Shake the branches', owl: 'Wake the owl', woodpecker: 'Make it drum', mouse: 'Knock on the log' };
+  const AGAIN = { robin: 'Make it sing', squirrel: 'Say hello', shake: 'Shake the branches', owl: 'Wake the owl', woodpecker: 'Make it drum', mouse: 'Knock on the log', ride: 'Take off' };
 
   function open(h, trigger = true) {
     openId = h.id;
