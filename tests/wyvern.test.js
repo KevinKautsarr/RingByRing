@@ -251,8 +251,14 @@ test('in a turn both legs trail like the tail: they swing the same way, the feet
   w.group.updateMatrixWorld(true);
   const straight = w.d.legs.map(L => ({ knee: local(L.knee), toe: local(L.toe) }));
   const tail0 = local(w.d.tail[27]);
-  for (let t = 2; t < 3; t += 1 / 60) { s.heading += 1.1 / 60; w.pose(s, 1 / 60, t); }
+  const footQ = w.d.legs.map(L => [L.foot.quaternion.clone(), L.toe.quaternion.clone()]);
+  for (let t = 2; t < 3; t += 1 / 60) { s.heading += 1.1 / 60; s.pitch = 0.3 * Math.sin(t * 3); w.pose(s, 1 / 60, t); }
   w.group.updateMatrixWorld(true);
+  // owner: only the leg swings; the foot and toes do not twist on their own, they stay in line with the leg
+  w.d.legs.forEach((L, i) => {
+    expect(L.foot.quaternion.angleTo(footQ[i][0])).toBeLessThan(1e-6);
+    expect(L.toe.quaternion.angleTo(footQ[i][1])).toBeLessThan(1e-6);
+  });
   const tailShift = local(w.d.tail[27]).x - tail0.x;
   w.d.legs.forEach((L, i) => {
     const toeShift = local(L.toe).x - straight[i].toe.x;
