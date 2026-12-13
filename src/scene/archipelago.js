@@ -15,7 +15,7 @@ const KINDS = ['forest', 'grove', 'pillar', 'forest', 'peak', 'grove', 'pillar',
 /** Pulau yang mengapung dekat pulau lain (anak → induk) dan pasangan yang tersambung akar. */
 const NEAR = { 1: 0, 6: 5, 9: 8, 2: 3 };
 const ROOTS = [[0, 1], [5, 6], [8, 9], [3, 2], [12, 'main'], [12, 0]];
-const NEIGHBOUR = new Vector3(-17, -1.8, -11);
+const NEIGHBOUR = new Vector3(-23.5, -1.8, -15); // agak jauh dari pulau utama, tetap terikat akar
 const NEIGHBOUR_SIZE = 4;
 const BIG = new Set([0, 1, 4, 8]);
 
