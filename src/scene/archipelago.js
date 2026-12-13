@@ -16,6 +16,7 @@ const KINDS = ['forest', 'grove', 'pillar', 'forest', 'peak', 'grove', 'pillar',
 const NEAR = { 1: 0, 6: 5, 9: 8, 2: 3 };
 const ROOTS = [[0, 1], [5, 6], [8, 9], [3, 2], [12, 'main'], [12, 0]];
 const NEIGHBOUR = new Vector3(-17, -1.8, -11);
+const NEIGHBOUR_SIZE = 4;
 const BIG = new Set([0, 1, 4, 8]);
 
 /** Geser titik-titik keliling secara acak agar tepinya tidak licin seperti silinder. */
@@ -34,7 +35,7 @@ function jag(geo, rand, amount, skipBelowY = -Infinity) {
   return geo;
 }
 
-function island(rand, size, kind) {
+function island(rand, size, kind, { clearMiddle = 0 } = {}) {
   const g = new Group();
   const mats = {
     top: new MeshStandardMaterial({ roughness: 1, flatShading: true, fog: false }),
@@ -93,7 +94,9 @@ function island(rand, size, kind) {
   for (let i = 0; i < trees; i++) {
     const h = size * (0.22 + rand() * 0.28);
     const t = new Mesh(new ConeGeometry(h * 0.35, h, 5).translate(0, h / 2 + lip / 2, 0), mats.tree);
-    const a = rand() * Math.PI * 2, r = size * Math.sqrt(rand()) * 0.8;
+    const a = rand() * Math.PI * 2;
+    // tengah pulau bisa dikosongkan (tempat wyvern berbaring): pohon hanya di cincin luar
+    const r = size * (clearMiddle + (0.8 - clearMiddle) * Math.sqrt(rand()));
     t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     t.name = 'Tree';
     g.add(t);
@@ -120,7 +123,9 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
     const size = big ? 2.2 + rand() * 1.3 : kind === 'pillar' ? 0.7 + rand() * 0.6 : 0.5 + rand() * 1.0;
     const a = (i / KINDS.length) * Math.PI * 2 + (rand() - 0.5) * 0.3;
     const r = big ? 34 + rand() * 18 : 22 + rand() * 32;
-    const isl = island(rand, i === KINDS.length - 1 ? 1.7 : size, kind);
+    const last = i === KINDS.length - 1;
+    // pulau tetangga cukup besar untuk wyvern yang beristirahat di atasnya
+    const isl = island(rand, last ? NEIGHBOUR_SIZE : size, kind, { clearMiddle: last ? 0.62 : 0 });
     // kebanyakan di bawah mata: puncak hijaunya terlihat
     isl.position.set(Math.cos(a) * r, big ? -4.5 + rand() * 3.5 : -6 + rand() * 8, Math.sin(a) * r);
     if (i === KINDS.length - 1) isl.position.copy(NEIGHBOUR);
@@ -216,9 +221,15 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
   const sky = new Color(), c = new Color(), snow = new Color('#F2F5F8'), ground = new Color(), leaf = new Color();
   const treeList = [...islands, ...distant].flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
   const EARLY = ['intro', 'biji', 'tunas'];
+  const neighbour = islands[KINDS.length - 1];
+  neighbour.updateMatrixWorld(true);
+  // titik istirahat wyvern: tengah permukaan atas pulau tetangga
+  const perch = neighbour.localToWorld(new Vector3(0, NEIGHBOUR_SIZE * 0.08, 0));
   return {
     group,
     islands,
+    neighbour,
+    perch,
     distant,
     vines,
     /** Warna mengikuti langit tiap musim; yang jauh makin pudar ke warna langit. */

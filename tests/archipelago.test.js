@@ -112,3 +112,26 @@ test('a second, far tier of islands: scattered, some clustered, high and low, ne
   const sizes = d.map(i => i.userData.size);
   expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(3);
 });
+
+// ---- pulau tetangga yang lebih besar: tempat wyvern beristirahat
+import { sampleCamera } from '../src/core/cameraPath.js';
+test('the neighbour island is big enough for a resting wyvern and still tied to the main island', () => {
+  const a = createArchipelago(new THREE.Group());
+  expect(a.neighbour.userData.size).toBeCloseTo(4, 1);
+  expect(a.perch.y).toBeGreaterThan(a.neighbour.position.y);
+  expect(a.vines.filter(v => v.userData.from === 'main' && v.userData.to === 12).length).toBe(2);
+  // clear of the main island (radius about 4) with a gap
+  expect(Math.hypot(a.neighbour.position.x, a.neighbour.position.z)).toBeGreaterThan(4 + 4 + 3);
+});
+test('the middle of the neighbour island is left open for the wyvern to lie on', () => {
+  const a = createArchipelago(new THREE.Group());
+  const trees = a.neighbour.children.filter(o => o.name === 'Tree');
+  trees.forEach(t => expect(Math.hypot(t.position.x, t.position.z)).toBeGreaterThan(4 * 0.6));
+});
+test('the story camera never passes through the enlarged neighbour island', () => {
+  const a = createArchipelago(new THREE.Group());
+  for (let p = 0; p <= 1; p += 0.002) {
+    const s = sampleCamera(p);
+    expect(new THREE.Vector3(...s.position).distanceTo(a.neighbour.position)).toBeGreaterThan(4 * 1.3);
+  }
+});
