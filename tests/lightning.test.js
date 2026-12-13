@@ -47,3 +47,18 @@ test('sparks burst from the impact, then a charred, splintered stump stays as th
   expect(bolt.ember.visible).toBe(false);
   expect(bolt.stump.visible).toBe(true);
 });
+
+test('the number of lit lights never changes, so the storm does not force every shader to recompile', () => {
+  const scene = new THREE.Scene();
+  const bolt = createLightningBolt(scene, new THREE.Group());
+  const counted = () => {
+    let n = 0;
+    scene.traverseVisible(o => { if (o.isLight) n++; });
+    return n;
+  };
+  const counts = new Set();
+  for (const id of ['panas', 'tumbang', 'rumah']) {
+    for (let l = 0; l <= 1; l += 0.02) { bolt.apply(stateAt(id, l)); counts.add(counted()); }
+  }
+  expect([...counts]).toHaveLength(1);
+});

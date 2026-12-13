@@ -4,6 +4,7 @@ import { CHAPTERS } from './core/chapters.js';
 import { getSceneState } from './core/sceneState.js';
 import { sampleCamera } from './core/cameraPath.js';
 import { getMotionConfig, smoothProgress } from './core/motion.js';
+import { warmupPoints, createResolutionGovernor } from './core/smoothness.js';
 import { createStage } from './scene/stage.js';
 import { loadAssets } from './scene/assets.js';
 import { createTreeController } from './scene/treeController.js';
@@ -155,11 +156,15 @@ const controllers = [];
 const animated = [];
 const timer = new Timer();
 let running = false;
+let governor = null; // resolusi adaptif (dibuat setelah stage ada)
 
 function frame(now) {
   if (document.hidden) { running = false; return; }
   timer.update(now);
-  const dt = Math.min(timer.getDelta(), 0.1);
+  const rawDt = timer.getDelta();
+  const dt = Math.min(rawDt, 0.1);
+  const ratio = governor?.sample(rawDt * 1000);
+  if (ratio) stage.setPixelRatio(ratio);
   const t = timer.getElapsed();
   progress = motion.reducedMotion ? targetProgress : smoothProgress(progress, targetProgress, dt);
   const state = getSceneState(progress);
@@ -212,10 +217,13 @@ function frame(now) {
 }
 const projVec = new Vector3();
 const projVec2 = new Vector3();
+// Ukuran kanvas (CSS 100vh: tinggi viewport besar yang stabil). Di HP, innerHeight berubah tiap bilah
+// alamat muncul/hilang; kanvas tidak, jadi proyeksi & sentuhan memakai ukuran kanvas.
+const viewport = { w: innerWidth, h: innerHeight };
 function projectPoint(v, camera) {
   v.project(camera);
-  const x = (v.x + 1) / 2 * innerWidth;
-  const y = (1 - v.y) / 2 * innerHeight;
+  const x = (v.x + 1) / 2 * viewport.w;
+  const y = (1 - v.y) / 2 * viewport.h;
   return { x, y, onScreen: v.z < 1 && x > 24 && x < innerWidth - 24 && y > 24 && y < innerHeight - 24 };
 }
 // sentuhan langsung pada benda di adegan
@@ -224,7 +232,7 @@ const ndc = new Vector2();
 const HOTSPOT_FOR = { robin: 'robin', squirrel: 'squirrel', owl: 'owl', woodpecker: 'woodpecker' };
 function pickAt(x, y) {
   if (!stage || !island) return;
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  ndc.set((x / viewport.w) * 2 - 1, -(y / viewport.h) * 2 + 1);
   raycaster.setFromCamera(ndc, stage.camera);
   const targets = [];
   const add = (obj, run) => { if (obj?.visible) targets.push({ obj, run }); };
@@ -244,8 +252,8 @@ function pickAt(x, y) {
 }
 function projectToScreen(obj, camera) {
   obj.getWorldPosition(projVec).project(camera);
-  const x = (projVec.x + 1) / 2 * innerWidth;
-  const y = (1 - projVec.y) / 2 * innerHeight;
+  const x = (projVec.x + 1) / 2 * viewport.w;
+  const y = (1 - projVec.y) / 2 * viewport.h;
   return { x, y, onScreen: projVec.z < 1 && x > 8 && x < innerWidth - 8 && y > 8 && y < innerHeight - 8 };
 }
 let ready = false; // true setelah adegan 3D siap; tetap false di mode gambar statis
@@ -364,11 +372,13 @@ async function setup3d(assets, signal) {
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });
     residentAnchors = habitat.residents.map(r => r.anchor);
+    precompile(habitat.root);
     scene3d.habitat = habitat;
     try {
       const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
       controllers.push(fauna);
       animated.push({ update: (_dt, t) => fauna.update(t) });
+      precompile(stage.scene, { fades: false });
     } catch (err) {
       console.warn('[lingkar-waktu] fauna dilewati:', err);
     }
@@ -385,13 +395,79 @@ async function setup3d(assets, signal) {
     window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; } };
   }
 
+  await warmUp(signal);
   scroll.refresh();
   targetProgress = progress = scroll.progress;
   ready = true;
   start();
 }
 
-const resize = () => stage?.resize(innerWidth, innerHeight);
+/**
+ * Di balik layar muat: render adegan sekali di tiap titik penting cerita, agar setiap varian shader,
+ * geometri, dan tekstur sudah ada di GPU sebelum scroll pertama (tanpa ini, tiap hal yang tampil
+ * pertama kali, mis. musim panas atau badai, membuat satu frame tersendat ±200 ms). Dibatasi waktu:
+ * sisanya disiapkan seperti biasa saat tampil.
+ */
+async function warmUp(signal, budgetMs = 2500) {
+  const t0 = performance.now();
+  for (const p of warmupPoints()) {
+    if (signal.aborted || performance.now() - t0 > budgetMs) break;
+    const state = getSceneState(p);
+    stage.setPalette(state.palette);
+    stage.setAtmosphere(state.atmosphere, state.shadowTint);
+    for (const c of controllers) c.apply(state);
+    stage.setCamera(sampleCamera(p));
+    stage.render();
+    await new Promise(r => setTimeout(r, 0)); // biarkan cincin loader tetap bergerak
+  }
+  // yang luput karena sedang di luar layar saat dirender (mis. naga yang terbang berkeliling)
+  if (!signal.aborted) precompile(stage.scene, { fades: false });
+}
+
+/**
+ * Siapkan shader sebuah subtree (termasuk bagian yang masih tersembunyi atau di luar layar), lalu
+ * kembalikan visibilitasnya. `fades`: siapkan juga varian memudar untuk objek yang muncul dengan fade.
+ */
+function precompile(root, { fades = true } = {}) {
+  const hidden = [];
+  root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  // varian buram & memudar: objek-objek ini muncul dengan fade, yang mengganti shader-nya
+  const mats = new Set();
+  root.traverse(o => { if (o.material) [].concat(o.material).forEach(m => mats.add(m)); });
+  const original = new Map([...mats].map(m => [m, m.transparent]));
+  try {
+    stage.renderer.compile(root, stage.camera, stage.scene);
+    if (fades) {
+      for (const m of mats) m.transparent = !original.get(m);
+      stage.renderer.compile(root, stage.camera, stage.scene);
+    }
+  } catch { /* opsional */ }
+  if (fades) for (const [m, t] of original) { m.transparent = t; m.needsUpdate = true; } // kembali; shader dari cache
+  // render pancingan satu piksel (scissor) tanpa culling: geometri & tekstur ikut terunggah ke GPU,
+  // jadi tidak diunggah di tengah scroll saat pertama tampil
+  const culled = [];
+  root.traverse(o => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+  const r = stage.renderer;
+  try {
+    r.setScissorTest(true);
+    r.setScissor(0, 0, 1, 1);
+    r.render(stage.scene, stage.camera);
+  } catch { /* opsional */ } finally {
+    r.setScissorTest(false);
+  }
+  for (const o of culled) o.frustumCulled = true;
+  for (const o of hidden) o.visible = false;
+}
+
+// Hanya bila ukuran kanvas benar-benar berubah: bilah alamat HP yang muncul/hilang saat scroll tidak
+// lagi memicu alokasi ulang framebuffer & gambar yang meregang di tengah gerakan.
+const resize = () => {
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  if (!stage || (w === viewport.w && h === viewport.h && stage.sized)) return;
+  viewport.w = w; viewport.h = h;
+  stage.sized = true;
+  stage.resize(w, h);
+};
 const loader = createLoader(document.body);
 boot({
   hasWebGL,
@@ -408,6 +484,7 @@ boot({
   },
   async load(signal) {
     stage = createStage(canvas, motion);
+    governor = createResolutionGovernor({ cap: stage.maxPixelRatio, floor: Math.min(stage.maxPixelRatio, Math.max(0.75, stage.maxPixelRatio * 0.5)) });
     addEventListener('resize', resize);
     resize();
     const assets = await loadAssets('/models/', p => loader.setProgress(p * 0.95));

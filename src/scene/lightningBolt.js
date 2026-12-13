@@ -128,11 +128,16 @@ export function createLightningBolt(scene, tree) {
   const ember = new Group();
   ember.name = 'Ember';
   const emberCore = new Mesh(new IcosahedronGeometry(0.09, 0), new MeshBasicMaterial({ color: '#FF9A3C', transparent: true, toneMapped: false }));
-  const emberLight = new PointLight('#FF7A2A', 0, 3, 2);
-  ember.add(emberCore, emberLight);
+  ember.add(emberCore);
   ember.position.copy(IMPACT).add(new Vector3(-0.05, 0.02, -0.04));
   ember.visible = false;
   host.add(ember);
+  // Lampu bara tidak di dalam grup yang disembunyikan: three hanya menghitung lampu yang terlihat, dan
+  // jumlah lampu yang berubah memaksa setiap shader di adegan dikompilasi ulang (sentakan ±250 ms).
+  // Lampu ini selalu ada; padamnya lewat intensitas.
+  const emberLight = new PointLight('#FF7A2A', 0, 3, 2);
+  emberLight.position.copy(ember.position);
+  host.add(emberLight);
 
   return {
     mesh,

@@ -28,6 +28,8 @@ export function createStage(canvas, motion) {
 
   const camera = new PerspectiveCamera(35, 1, 0.05, 700); // cukup jauh untuk cakrawala dunia bawah
   let baseFov = 35;
+  const size = { w: 1, h: 1 };
+  let pixelRatio = Math.min(window.devicePixelRatio || 1, motion.pixelRatioCap);
 
   const sun = new DirectionalLight('#ffffff', 1);
   sun.castShadow = true;
@@ -89,8 +91,20 @@ export function createStage(canvas, motion) {
       }
     },
 
+    /** Rasio piksel maksimum untuk perangkat ini (devicePixelRatio, dibatasi anggaran gerak). */
+    maxPixelRatio: Math.min(window.devicePixelRatio || 1, motion.pixelRatioCap),
+
+    /** Resolusi adaptif: ubah rasio piksel tanpa mengubah ukuran tampilan. */
+    setPixelRatio(ratio) {
+      if (ratio === pixelRatio) return;
+      pixelRatio = ratio;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.w, size.h, false);
+    },
+
     resize(width, height) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, motion.pixelRatioCap));
+      size.w = width; size.h = height;
+      renderer.setPixelRatio(pixelRatio);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.fov = fitFov(baseFov, camera.aspect);

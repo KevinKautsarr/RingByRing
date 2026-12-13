@@ -44,3 +44,21 @@ test('warp is monotonic', () => {
 test('camera never goes below the cutaway floor', () => {
   for (let p = 0; p <= 1; p += 0.002) expect(sampleCamera(p).position[1]).toBeGreaterThan(-1.1);
 });
+
+// Kecepatan parameter kurva per progres scroll (turunan numerik warpProgress).
+const rate = p => (warpProgress(p + 5e-5) - warpProgress(p - 5e-5)) / 1e-4;
+
+test('every move between keys gets most of the scroll between them, so no chapter change snaps past', () => {
+  for (let i = 0; i < keys.length - 1; i++) {
+    const gap = keys[i + 1].at - keys[i].at;
+    let peak = 0;
+    for (let p = keys[i].at + 1e-4; p < keys[i + 1].at - 1e-4; p += 1e-4) peak = Math.max(peak, rate(p));
+    // smoothstep-like ease over 60% of the gap peaks at 1.5 / (0.6 * gap)
+    expect(peak, `${keys[i].id} → ${keys[i + 1].id}`).toBeLessThanOrEqual(1.5 / (0.6 * gap) * 1.05);
+  }
+});
+
+test('the camera never stops dead and lurches between a hold and a move', () => {
+  const slowest = Math.min(...keys.map(k => 0.03 / k.hold));
+  for (let p = 0.001; p < 0.999; p += 1e-4) expect(rate(p)).toBeGreaterThan(slowest * 0.5);
+});
