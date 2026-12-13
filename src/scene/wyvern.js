@@ -22,7 +22,7 @@ export function wyvernGenome(seed = 11) {
   const r = mulberry32(seed * 7919 + 13);
   return {
     seed,
-    scale: 1,
+    scale: 0.8, // sedikit lebih kecil (permintaan pemilik): bentang sayap ±11
     torso: 2.3 + r() * 0.2,
     neck: 2.0 + r() * 0.2,
     head: 0.95 + r() * 0.1,
@@ -595,7 +595,7 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     const pose = restPose(wake, reducedMotion ? 0 : t);
     const lie = pose.lie;
     if (perch) group.position.copy(perch);
-    group.position.y += mix(P.stand, P.lie, lie) + pose.breathe * 0.6;
+    group.position.y += (mix(P.stand, P.lie, lie) + pose.breathe * 0.6) * genome.scale;
     d.root.rotation.x = -0.1 * (1 - lie);
     d.spine1.rotation.x = -pose.breathe;
     // leher: tidur → turun & melingkar ke samping, kepala di tanah dekat lengan; bangun → huruf S, kepala tegak

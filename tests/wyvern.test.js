@@ -16,14 +16,22 @@ test('many joints so neck, tail and wings bend smoothly', () => {
   d.wings.forEach(w => w.fingers.forEach(f => expect(f.length).toBe(4)));
 });
 
-test('bigger than the red dragon: about 14 across the wings and 9 from nose to tail', () => {
+test('a little smaller than first planned (owner asked): about 11 across the wings and 7.5 from nose to tail', () => {
   const w = createWyvern(new THREE.Group());
   w.mesh.geometry.computeBoundingBox();
   const b = w.mesh.geometry.boundingBox, s = g.scale;
-  expect((b.max.x - b.min.x) * s).toBeGreaterThan(12.5);
-  expect((b.max.x - b.min.x) * s).toBeLessThan(15.5);
-  expect((b.max.z - b.min.z) * s).toBeGreaterThan(8);
-  expect((b.max.z - b.min.z) * s).toBeLessThan(10.5);
+  expect((b.max.x - b.min.x) * s).toBeGreaterThan(10);
+  expect((b.max.x - b.min.x) * s).toBeLessThan(12.5);
+  expect((b.max.z - b.min.z) * s).toBeGreaterThan(6.5);
+  expect((b.max.z - b.min.z) * s).toBeLessThan(8.5);
+});
+
+test('lying and standing heights follow its size, so it still rests on the ground', () => {
+  const perch = new THREE.Vector3(0, 0, 0);
+  const w = createWyvern(new THREE.Group(), { perch });
+  w.apply(stateAt('panas', 0.5)); for (let i = 0; i < 50; i++) w.update(0.05, i * 0.05);
+  expect(w.group.position.y).toBeLessThan(0.95 * g.scale + 0.1);
+  expect(w.group.position.y).toBeGreaterThan(0.6 * g.scale);
 });
 
 test('within budget and properly skinned', () => {
