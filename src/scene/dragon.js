@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { mulberry32 } from '../core/scatter.js';
 import { farFog } from './lowlands.js';
-import { sm, norm4, blend, solo, chainWeights, Mesher, V, sub, add, mul, lerp3, len, nrm, cross, tube, samplePolyline } from './skinKit.js';
+import { sm, norm4, blend, solo, chainWeights, Mesher, V, sub, add, mul, lerp3, len, nrm, cross, tube, samplePolyline, claw, ball, sliver } from './skinKit.js';
 
 // Naga low-poly prosedural yang menjelajah langit Lingkar Waktu. Semua — kerangka, kulit, sayap, warna,
 // gerak — dibangun dari satu genome ber-seed:
@@ -619,45 +619,6 @@ function buildDragon(g) {
   }
 
   return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, feats };
-}
-
-/** Cakar/gigi/taji: kerucut 4 sisi dari `a` ke ujung `b`. */
-function claw(m, a, b, r, w, color) {
-  const t = nrm(sub(b, a));
-  let side = cross([0, 1, 0], t);
-  if (len(side) < 1e-3) side = [1, 0, 0];
-  side = nrm(side);
-  const n = cross(t, side);
-  const ring = [0, 1, 2, 3].map(j => {
-    const th = (j / 4) * Math.PI * 2 + Math.PI / 4;
-    return V(add(a, add(mul(side, Math.cos(th) * r), mul(n, Math.sin(th) * r))), w);
-  });
-  const tip = V(b, w);
-  for (let j = 0; j < 4; j++) m.tri(ring[j], ring[(j + 1) % 4], tip, color.clone().multiplyScalar(0.9 + 0.1 * (j % 2)));
-}
-
-/** Bola bersisi (oktahedron terbagi sekali) untuk mata. */
-function ball(m, c, r, w, color) {
-  const P = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const F = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
-  for (const [a, b, d] of F) {
-    const pa = P[a], pb = P[b], pd = P[d];
-    const ab = nrm(add(pa, pb)), bd = nrm(add(pb, pd)), da = nrm(add(pd, pa));
-    const at = q => V(add(c, mul(q, r)), w);
-    for (const [x, y, z] of [[pa, ab, da], [ab, pb, bd], [da, bd, pd], [ab, bd, da]]) {
-      m.tri(at(x), at(y), at(z), color.clone().multiplyScalar(0.92 + 0.16 * Math.max(0, y[1])));
-    }
-  }
-}
-
-/** Keping pipih (pupil, kilau): kotak tipis berpusat di `c`. */
-function sliver(m, c, ay, az, ax, w, color) {
-  const corners = [];
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
-    corners.push(V(add(c, add(mul(ax, sx), add(mul(ay, sy), mul(az, sz)))), w));
-  }
-  const q = (a, b, d, e) => { m.tri(corners[a], corners[b], corners[d], color); m.tri(corners[a], corners[d], corners[e], color); };
-  q(0, 1, 3, 2); q(4, 6, 7, 5); q(0, 4, 5, 1); q(2, 3, 7, 6); q(0, 2, 6, 4); q(1, 5, 7, 3);
 }
 
 // ---------------------------------------------------------------- naga di adegan
