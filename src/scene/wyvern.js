@@ -658,6 +658,10 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
   const qa = new Quaternion(), qb = new Quaternion(), ax = new Vector3();
   const Z = new Vector3(0, 0, 1), Yax = new Vector3(0, 1, 0);
   const snapshot = d.bones.map(() => new Quaternion());
+  const acc = new Quaternion(), inv = new Quaternion(), bodyUp = new Vector3(), bodyRight = new Vector3();
+  const LEG_CHAIN = ['hip', 'knee', 'ankle', 'foot', 'toe'];
+  const LEG_LAG = [0.05, 0.1, 0.16, 0.23, 0.3]; // detik: makin ke ujung makin terlambat (seperti ruas ekor)
+  const LEG_GAIN = 1.4; // rantai kaki pendek: sedikit dikuatkan supaya ayunannya terbaca
   const flapAmp = reducedMotion ? 0.5 : 1;
 
   /** Tubuh, sayap, leher, ekor & kaki untuk satu keadaan terbang. Tanpa alokasi per frame. */
@@ -706,6 +710,27 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
       b.rotation.set(-dp, dy + ripple, 0);
     });
     LEG_TUCK.forEach(({ bone, q }) => bone.quaternion.copy(q));
+    // kaki: seperti ekor — tiap sendi (pinggul→jari) menyusul arah naga sedikit lebih lambat, jadi saat
+    // belok kedua kaki terayun ke luar seperti cambuk lalu kembali terlipat. Sumbu putar = sumbu atas &
+    // kanan tubuh, dinyatakan di ruang induk tiap tulang.
+    d.pelvis.updateWorldMatrix(true, false);
+    bodyUp.set(0, 1, 0).applyQuaternion(group.quaternion);
+    bodyRight.set(1, 0, 0).applyQuaternion(group.quaternion);
+    for (const L of d.legs) {
+      d.pelvis.getWorldQuaternion(acc);
+      let pH = s.heading, pP = s.pitch;
+      LEG_CHAIN.forEach((key, k) => {
+        const b = L[key];
+        const ps = past(LEG_LAG[k]);
+        const dy = (ps.h - pH) * LEG_GAIN, dp = (ps.p - pP) * LEG_GAIN;
+        pH = ps.h; pP = ps.p;
+        inv.copy(acc).invert();
+        qa.setFromAxisAngle(ax.copy(bodyUp).applyQuaternion(inv), dy);
+        qb.setFromAxisAngle(ax.copy(bodyRight).applyQuaternion(inv), -dp);
+        b.quaternion.premultiply(qb).premultiply(qa);
+        acc.multiply(b.quaternion);
+      });
+    }
   }
 
   /** Lepas landas: dari berdiri bersayap terlipat (u=0) ke pose terbang penuh (u=1); jongkok sebentar di awal. */

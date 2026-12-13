@@ -241,3 +241,27 @@ test('asleep, no part of it sinks into the ground — the head rests on it (owne
     expect(min).toBeLessThan(perch.y + 0.35); // still lying on it, not floating
   }
 });
+
+test('in a turn both legs trail like the tail: they swing the same way, the feet more than the knees, and settle back after', () => {
+  const w = createWyvern(new THREE.Group());
+  w.setMode('fly');
+  const s = flyState();
+  const local = (b) => w.group.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+  for (let t = 0; t < 2; t += 1 / 60) w.pose(s, 1 / 60, t);
+  w.group.updateMatrixWorld(true);
+  const straight = w.d.legs.map(L => ({ knee: local(L.knee), toe: local(L.toe) }));
+  const tail0 = local(w.d.tail[27]);
+  for (let t = 2; t < 3; t += 1 / 60) { s.heading += 1.1 / 60; w.pose(s, 1 / 60, t); }
+  w.group.updateMatrixWorld(true);
+  const tailShift = local(w.d.tail[27]).x - tail0.x;
+  w.d.legs.forEach((L, i) => {
+    const toeShift = local(L.toe).x - straight[i].toe.x;
+    const kneeShift = local(L.knee).x - straight[i].knee.x;
+    expect(Math.sign(toeShift)).toBe(Math.sign(tailShift)); // swing out the same way the tail does
+    expect(Math.abs(toeShift)).toBeGreaterThan(0.12);
+    expect(Math.abs(toeShift)).toBeGreaterThan(Math.abs(kneeShift)); // whip-like: the tip moves most
+  });
+  for (let t = 3; t < 5; t += 1 / 60) w.pose(s, 1 / 60, t);
+  w.group.updateMatrixWorld(true);
+  w.d.legs.forEach((L, i) => expect(local(L.toe).distanceTo(straight[i].toe)).toBeLessThan(0.02));
+});
