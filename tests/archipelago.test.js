@@ -156,3 +156,27 @@ test('the dragon island gets a few details like the main island: grass, boulders
   // only the dragon island is dressed
   expect(a.islands[3].children.some(o => o.name.startsWith('Detail'))).toBe(false);
 });
+
+test('no floating island crashes into a mountain, hill or rock tower of the land below', async () => {
+  const { createLowlands } = await import('../src/scene/lowlands.js');
+  const scene = new THREE.Group();
+  const arch = createArchipelago(scene);
+  const low = createLowlands(scene);
+  arch.clearOf(low);
+  const solids = [
+    ...low.mountains.map(m => ({ x: m.position.x, z: m.position.z, foot: m.userData.foot, top: m.position.y + m.userData.height })),
+    ...low.hills.map(h => ({ x: h.x, z: h.z, foot: h.foot, top: h.baseY + h.height })),
+    ...low.pillars.map(p => ({ x: p.position.x, z: p.position.z, foot: p.userData.width + 1, top: p.position.y + p.userData.height })),
+  ];
+  const box = new THREE.Box3();
+  for (const isl of [...arch.islands, ...arch.distant]) {
+    box.setFromObject(isl);
+    const rad = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    for (const s of solids) {
+      const apart = Math.hypot(cx - s.x, cz - s.z) > s.foot + rad;
+      const above = box.min.y > s.top + 1;
+      expect(apart || above, `${isl.name} hits a solid at ${s.x.toFixed(0)},${s.z.toFixed(0)}`).toBe(true);
+    }
+  }
+});

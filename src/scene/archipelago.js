@@ -1,4 +1,5 @@
 import {
+  Box3,
   CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial,
   TubeGeometry, Vector3, Float32BufferAttribute,
 } from 'three';
@@ -303,6 +304,36 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
     neighbour,
     perch,
     distant,
+    /**
+     * Geser pulau-pulau jauh menjauh dari gunung, bukit & menara batu daratan di bawah supaya tak ada
+     * yang menabrak/menancap ke lerengnya. Pulau dekat (yang bersulur) tidak digeser.
+     */
+    clearOf(lowlands) {
+      if (!lowlands) return;
+      const solids = [
+        ...lowlands.mountains.map(m => ({ x: m.position.x, z: m.position.z, foot: m.userData.foot, top: m.position.y + m.userData.height })),
+        ...(lowlands.hills ?? []).map(h => ({ x: h.x, z: h.z, foot: h.foot, top: h.baseY + h.height })),
+        ...lowlands.pillars.map(p => ({ x: p.position.x, z: p.position.z, foot: p.userData.width + 1, top: p.position.y + p.userData.height })),
+      ];
+      const box = new Box3();
+      for (const isl of distant) {
+        for (let pass = 0; pass < 30; pass++) {
+          box.setFromObject(isl);
+          const rad = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+          const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+          const hit = solids.find(o => box.min.y <= o.top + 1 && Math.hypot(cx - o.x, cz - o.z) <= o.foot + rad);
+          if (!hit) break;
+          // dorong menyamping keluar dari kaki gunung (arah dari pusat gunung ke pulau)
+          let dx = cx - hit.x, dz = cz - hit.z;
+          const d = Math.hypot(dx, dz) || 1;
+          if (d < 1e-3) { dx = cx; dz = cz; }
+          const need = hit.foot + rad + 1.5 - d;
+          isl.position.x += (dx / d) * need;
+          isl.position.z += (dz / d) * need;
+          isl.updateMatrixWorld(true);
+        }
+      }
+    },
     vines,
     /** Warna mengikuti langit tiap musim; yang jauh makin pudar ke warna langit. */
     apply(state) {

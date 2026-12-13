@@ -238,6 +238,7 @@ export function createEnvironment(scene, { environment }, motion) {
 
   // --- daratan jauh di bawah: dunia bulat berhutan, bergunung, bersungai (siluet berkabut); cakrawala melengkung
   const lowlands = createLowlands(scene);
+  archipelago.clearOf(lowlands); // pulau jauh tak boleh menabrak gunung & bukit di bawah
   const sea = lowlands.ground;
 
   const tmp = new Color();

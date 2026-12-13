@@ -212,12 +212,37 @@ test('a few clusters of tall karst towers, like the hills of Guilin: steep rock 
   expect(flatRock / flat).toBeLessThan(0.3);
 });
 
-test('a waterfall pours down a mountain face from high up to a pool at its foot', () => {
+test('a waterfall pours down a mountain face from halfway up to a pool at its foot', () => {
   const l = createLowlands(new THREE.Group());
   expect(l.waterfalls.length).toBeGreaterThanOrEqual(1);
   for (const w of l.waterfalls) {
     const { top, bottom, mountain } = w.userData;
-    expect(top.y - bottom.y).toBeGreaterThan(mountain.userData.height * 0.4);
+    // starts about halfway up the mountain (owner asked: the first one was too tall)
+    expect(top.y - mountain.position.y).toBeGreaterThan(mountain.userData.height * 0.4);
+    expect(top.y - mountain.position.y).toBeLessThan(mountain.userData.height * 0.56);
+    expect(top.y - bottom.y).toBeGreaterThan(mountain.userData.height * 0.3);
     expect(Math.abs(bottom.y - mountain.position.y)).toBeLessThan(mountain.userData.height * 0.2);
+  }
+});
+
+test('the rock pillars are natural towers like the karst: cliff walls, a rounded green crown, feet melting into the ground', () => {
+  const l = createLowlands(new THREE.Group());
+  const a = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
+  for (const pl of l.pillars) {
+    const mesh = pl.children.find(o => o.isMesh);
+    const g = mesh.geometry, p = g.attributes.position, b = g.attributes.blend;
+    expect(b).toBeTruthy();
+    expect(pl.children.filter(o => o.isMesh).length).toBe(1); // one natural shape, no separate cap stuck on top
+    let steepRock = 0, steep = 0, crown = 0, crownN = 0, foot = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      a.fromBufferAttribute(p, i); c.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a);
+      const ny = Math.abs(c.cross(d).normalize().y);
+      if (ny < 0.5) { steep++; steepRock += b.getY(i); }
+      if (a.y > pl.userData.height * 0.85) { crownN++; crown += b.getY(i); }
+      if (b.getW(i) > 0.9) foot++;
+    }
+    expect(steepRock / steep).toBeGreaterThan(0.5);
+    expect(crown / crownN).toBeLessThan(0.35);
+    expect(foot).toBeGreaterThan(0);
   }
 });

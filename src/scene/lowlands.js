@@ -347,7 +347,8 @@ export function mountainGeometry(rand, { w, h, peaks = 3, sharp = 2, spread = 0.
     const up = Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1);
     // hanya dinding paling curam yang batu, berselang-seling dengan semak (noise), puncak & lereng landai hijau
     const n = noise(a[0] * 1.7, a[2] * 1.7);
-    const rock = (1 - sm(0.4, 0.7, up)) * (0.75 + 0.25 * n);
+    const crown = sm(0.8, 0.92, (a[1] + b[1] + c[1]) / (3 * h)); // mahkota: hutan menutup puncak
+    const rock = (1 - sm(0.4, 0.7, up)) * (0.75 + 0.25 * n) * (1 - crown * sm(0.15, 0.4, up)); // tebing tegak tetap batu sampai atas
     for (let k = blend.length - 12; k < blend.length; k += 4) blend[k + 1] = rock * (1 - blend[k + 3]);
   };
   for (let i = 0; i < RINGS; i++) {
@@ -458,9 +459,9 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
     }
   }
 
-  // ---- tiang batu bertopi hutan (seperti di acuan)
-  const rockMat = farFog(new MeshStandardMaterial({ color: '#8A7A68', roughness: 1, flatShading: true, fog: true }), 0.22, 0.85);
-  const capMat = farFog(new MeshStandardMaterial({ color: '#4F7A44', roughness: 1, flatShading: true, fog: true }), 0.22, 0.85);
+  // ---- tiang batu bermahkota hutan (seperti di acuan): bentuk alami seperti menara karst — dinding tebing
+  // batu pasir, mahkota hijau membulat, kaki menyatu dengan tanah
+  const pillarMat = mountainMaterial('#9C8668', { scale: 0.22, max: 0.85 });
   const pillars = [];
   for (let i = 0; i < 9; i++) {
     const width = 0.9 + rand() * 1.4, height = width * (2.2 + rand() * 1.8);
@@ -470,12 +471,11 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
       if (!nearWater(Math.cos(a) * r, Math.sin(a) * r, width + 1)) break;
     }
     const pl = new Group();
-    const col = new CylinderGeometry(width * 0.75, width, height, 7, 4);
-    const p = col.attributes.position;
-    for (let j = 0; j < p.count; j++) { const k = 1 + (rand() - 0.5) * 0.25; p.setX(j, p.getX(j) * k); p.setZ(j, p.getZ(j) * k); }
-    col.computeVertexNormals();
-    pl.add(new Mesh(col.translate(0, height / 2, 0), rockMat));
-    pl.add(new Mesh(new IcosahedronGeometry(width * 0.85, 0).scale(1, 0.45, 1).translate(0, height, 0), capMat));
+    const geo = mountainGeometry(rand, { w: width * 1.15, h: height, peaks: 1, sharp: 5 + rand() * 1.5, spread: 0.8, gully: 0.1, forestTop: 2, snowFrom: 2, rings: 14, seg: 16, rockBy: 'slope' });
+    geo.rotateY(rand() * Math.PI * 2);
+    const tower = new Mesh(geo, pillarMat);
+    tower.name = 'RockPillar';
+    pl.add(tower);
     pl.position.set(Math.cos(a) * r, surfaceY(r), Math.sin(a) * r);
     pl.userData = { width, height };
     group.add(pl);
@@ -566,8 +566,8 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
       const hit = ray.intersectObject(mesh, false)[0];
       if (hit) pts.push(hit.point.clone().addScaledVector(hit.face ? hit.face.normal.clone().transformDirection(mesh.matrixWorld) : down.clone().negate(), 0.3));
     }
-    // mulai dari titik pertama yang sudah turun ±25% dari puncak (bibir tebing)
-    const lipY = m.position.y + H * 0.75;
+    // mulai dari setengah tinggi gunung (bibir tebing di pinggang gunung)
+    const lipY = m.position.y + H * 0.52;
     const start = pts.findIndex(p => p.y < lipY);
     const path = pts.slice(Math.max(0, start)).filter(p => p.y > m.position.y + 0.2);
     if (path.length < 4) continue;
@@ -686,9 +686,13 @@ export function createLowlands(parent, { radius = 600, top = -30, seed = 515 } =
         u.uRock.value.copy(c.set(m.userData.rock).lerp(sky, 0.25).lerp(snow, s * k)).multiplyScalar(light);
         u.uSnow.value.copy(snow).multiplyScalar(light);
       }
-      tint(rockMat, '#8A7A68', 0.3, s * 0.5);
-      rockMat.color.multiplyScalar(light);
-      capMat.color.copy(leaf).multiplyScalar(0.9 * light).lerp(snow, s);
+      {
+        const u = pillarMat.userData.colors;
+        u.uGround.value.copy(groundMat.color).multiplyScalar(0.62);
+        u.uForest.value.copy(forestMat.color).lerp(c.set('#4A7A3A').multiplyScalar(light), 0.45 * (1 - s)).lerp(snow, s * 0.7);
+        u.uRock.value.copy(c.set('#8A6E50').lerp(sky, 0.06).lerp(snow, s * 0.4)).multiplyScalar(0.9 * light);
+        u.uSnow.value.copy(snow).multiplyScalar(light);
+      }
       // hujan (biji, badai) & salju (musim dingin) di seluruh dunia, tidak hanya di pulau
       const p = state.particles ?? { type: 'none', density: 0 };
       veilKind = p.type === 'rain' || p.type === 'snow' ? p.type : 'none';
