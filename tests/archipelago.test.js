@@ -135,3 +135,24 @@ test('the story camera never passes through the enlarged neighbour island', () =
     expect(new THREE.Vector3(...s.position).distanceTo(a.neighbour.position)).toBeGreaterThan(4 * 1.3);
   }
 });
+
+test('the dragon island gets a few details like the main island: grass, boulders, ferns, flowers — all round the rim, cheaply', () => {
+  const a = createArchipelago(new THREE.Group());
+  const det = a.neighbour.children.filter(o => o.name.startsWith('Detail'));
+  const names = new Set(det.map(o => o.name));
+  for (const n of ['DetailGrass', 'DetailBoulder', 'DetailFern', 'DetailFlowers']) expect(names.has(n)).toBe(true);
+  expect(det.filter(o => o.name === 'DetailBoulder').length).toBeGreaterThanOrEqual(3);
+  expect(det.length).toBeLessThanOrEqual(10); // few draw calls
+  const size = a.neighbour.userData.size;
+  const p = new THREE.Vector3();
+  for (const o of det) {
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 7) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(o.matrix);
+      expect(Math.hypot(p.x, p.z)).toBeGreaterThan(size * 0.58);
+      expect(Math.hypot(p.x, p.z)).toBeLessThan(size * 1.02);
+    }
+  }
+  // only the dragon island is dressed
+  expect(a.islands[3].children.some(o => o.name.startsWith('Detail'))).toBe(false);
+});

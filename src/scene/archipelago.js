@@ -1,7 +1,8 @@
 import {
   CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial,
-  TubeGeometry, Vector3,
+  TubeGeometry, Vector3, Float32BufferAttribute,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/scatter.js';
 
 // Kepulauan di kejauhan (seperti gambar acuan): puluhan pulau melayang berbagai ukuran di segala arah,
@@ -18,6 +19,75 @@ const ROOTS = [[0, 1], [5, 6], [8, 9], [3, 2], [12, 'main'], [12, 0]];
 const NEIGHBOUR = new Vector3(-28, -1.8, -18); // agak jauh dari pulau utama, tetap terikat akar
 const NEIGHBOUR_SIZE = 4;
 const BIG = new Set([0, 1, 4, 8]);
+
+/**
+ * Detail kecil untuk pulau naga (seperti pulau utama, tapi sedikit): rumpun rumput, pakis, bongkah batu,
+ * dan bunga-bunga kecil — semuanya di cincin tepi, tengah pulau tetap kosong untuk wyvern.
+ * Rumput/pakis/bunga digabung jadi satu mesh masing-masing supaya murah (sedikit draw call).
+ */
+function dressNeighbour(isl, rand) {
+  const { size, mats } = isl.userData;
+  const top = size * 0.08;
+  const ring = (lo = 0.64, hi = 0.94) => {
+    const a = rand() * Math.PI * 2, r = size * (lo + (hi - lo) * rand());
+    return [Math.cos(a) * r, Math.sin(a) * r, a];
+  };
+  const add = (geos, mat, name) => {
+    const g = mergeGeometries(geos.map(x => { x.deleteAttribute('uv'); return x; }));
+    const m = new Mesh(g, mat);
+    m.name = name;
+    isl.add(m);
+    return m;
+  };
+  // rumput: rumpun-rumpun bilah tipis yang condong ke luar
+  const grass = [];
+  for (let k = 0; k < 34; k++) {
+    const [x, z] = ring(0.62, 0.96);
+    for (let b = 0; b < 4; b++) {
+      const h = 0.22 + rand() * 0.28;
+      const blade = new ConeGeometry(0.035, h, 3).translate(0, h / 2, 0);
+      blade.rotateZ((rand() - 0.5) * 0.7).rotateY(rand() * Math.PI * 2);
+      grass.push(blade.translate(x + (rand() - 0.5) * 0.18, top, z + (rand() - 0.5) * 0.18));
+    }
+  }
+  add(grass, mats.tree, 'DetailGrass');
+  // pakis: daun memanjang yang menjuntai keluar dari pusat rumpun
+  const ferns = [];
+  for (let k = 0; k < 5; k++) {
+    const [x, z] = ring(0.75, 0.86);
+    for (let f = 0; f < 7; f++) {
+      const L = 0.45 + rand() * 0.3;
+      const frond = new ConeGeometry(0.11, L, 4).scale(1, 1, 0.22).translate(0, L / 2, 0);
+      frond.rotateX(0.95 + rand() * 0.35).rotateY((f / 7) * Math.PI * 2 + rand() * 0.3);
+      ferns.push(frond.translate(x, top + 0.02, z));
+    }
+  }
+  add(ferns, mats.tree, 'DetailFern');
+  // bongkah batu berlumut di tepi
+  for (let k = 0; k < 4; k++) {
+    const [x, z] = ring(0.72, 0.84);
+    const r0 = 0.22 + rand() * 0.22;
+    const g = jag(new IcosahedronGeometry(r0, 0), rand, 0.3).scale(1.3, 0.75, 1);
+    g.deleteAttribute('uv');
+    const b = new Mesh(g.translate(x, top + r0 * 0.35, z), mats.rock);
+    b.name = 'DetailBoulder';
+    isl.add(b);
+  }
+  // bunga kecil: putih, merah muda, kuning
+  const petals = ['#F4EFE6', '#E9A3B8', '#F2D06B'].map(h => new Color(h));
+  const flowers = [];
+  for (let k = 0; k < 16; k++) {
+    const [x, z] = ring(0.64, 0.95);
+    const col = petals[k % petals.length];
+    const stem = 0.12 + rand() * 0.1;
+    const head = new IcosahedronGeometry(0.055, 0).translate(x, top + stem, z);
+    const n = head.attributes.position.count;
+    head.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [col.r, col.g, col.b][i % 3]), 3));
+    flowers.push(head);
+  }
+  const flowerMat = new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, fog: false });
+  isl.userData.flowers = add(flowers, flowerMat, 'DetailFlowers');
+}
 
 /** Geser titik-titik keliling secara acak agar tepinya tidak licin seperti silinder. */
 function jag(geo, rand, amount, skipBelowY = -Infinity) {
@@ -222,6 +292,8 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
   const treeList = [...islands, ...distant].flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
   const EARLY = ['intro', 'biji', 'tunas'];
   const neighbour = islands[KINDS.length - 1];
+  dressNeighbour(neighbour, mulberry32(seed + 9));
+  neighbour.userData.haze = 0.1; // pulau naga: dekat & penting, hampir tanpa kabut supaya hijaunya segar
   neighbour.updateMatrixWorld(true);
   // titik istirahat wyvern: tengah permukaan atas pulau tetangga
   const perch = neighbour.localToWorld(new Vector3(0, NEIGHBOUR_SIZE * 0.08, 0));
@@ -257,6 +329,8 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
         tint(mats.earth, EARTH, 0.8);
       }
       vineMat.color.copy(c.copy(VINE).lerp(sky, 0.3).lerp(snow, s * 0.4));
+      // bunga di pulau naga: tidak ada di musim dingin & badai
+      if (neighbour.userData.flowers) neighbour.userData.flowers.visible = s < 0.15 && chapter?.id !== 'tumbang';
     },
   };
 }
