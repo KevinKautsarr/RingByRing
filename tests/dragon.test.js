@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDragon, dragonGenome, flightPath, wingStroke } from '../src/scene/dragon.js';
+import { createDragon, dragonGenome, flightPath, wingStroke, hatchlingGenome, companionPose } from '../src/scene/dragon.js';
 import { stateAt } from './helpers.js';
 
 const make = (seed = 7) => createDragon(new THREE.Group(), { seed });
@@ -132,4 +132,165 @@ test('with reduced motion it only glides: the wings hold still instead of beatin
     most = Math.max(most, wing.quaternion.angleTo(q0));
   }
   expect(most).toBeLessThan(0.12);
+});
+
+// ---- anak naga: generasi berikutnya, hanya di bab terakhir
+const makePair = () => {
+  const world = new THREE.Group();
+  const parent = createDragon(world, { seed: 7 });
+  const baby = createDragon(world, { genome: hatchlingGenome(3), shownIn: ['rumah'], follow: parent });
+  parent.watch(baby);
+  return { parent, baby };
+};
+const runBoth = ({ parent, baby }, id, from, frames) => {
+  parent.apply(stateAt(id, 0.5)); baby.apply(stateAt(id, 0.5));
+  for (let k = 0; k < frames; k++) { const t = from + k / 30; parent.update(1 / 30, t); baby.update(1 / 30, t); }
+};
+
+test('the hatchling is a young dragon: about a third of the size, a big head, short neck and tail, horn nubs, quicker wingbeats', () => {
+  const a = dragonGenome(7), h = hatchlingGenome(3);
+  const len = g => g.torso + g.neck + g.tail + g.head;
+  expect(h.scale * h.wingspan).toBeGreaterThan(0.2 * a.scale * a.wingspan);
+  expect(h.scale * h.wingspan).toBeLessThan(0.4 * a.scale * a.wingspan);
+  expect(h.head / len(h)).toBeGreaterThan(a.head / len(a) * 1.3);
+  expect(h.neck / h.torso).toBeLessThan(a.neck / a.torso);
+  expect(h.tail / h.torso).toBeLessThan(a.tail / a.torso);
+  expect(h.hornCurl).toBeLessThan(a.hornCurl);
+  expect(h.plates).toBeLessThan(a.plates);
+  expect(h.flapHz).toBeGreaterThan(1);
+  expect(JSON.stringify(hatchlingGenome(3))).toBe(JSON.stringify(h));
+});
+
+test('the hatchling is green with magenta spines and mauve wings', () => {
+  const pal = hatchlingGenome(3).palette;
+  const hsl = hex => new THREE.Color(hex).getHSL({});
+  for (const k of ['back', 'side', 'belly']) {
+    const c = hsl(pal[k]);
+    expect(c.h, k).toBeGreaterThan(0.15);
+    expect(c.h, k).toBeLessThan(0.36);
+  }
+  for (const k of ['plate', 'membrane']) {
+    const c = hsl(pal[k]);
+    expect(c.h > 0.8 || c.h < 0.02, k).toBe(true);
+  }
+  // the colours reach the mesh
+  const { baby } = makePair();
+  const col = baby.mesh.geometry.attributes.color;
+  let greens = 0;
+  const c = new THREE.Color(), o = {};
+  for (let i = 0; i < col.count; i += 3) { c.setRGB(col.getX(i), col.getY(i), col.getZ(i)).getHSL(o); if (o.h > 0.15 && o.h < 0.36) greens++; }
+  expect(greens / (col.count / 3)).toBeGreaterThan(0.4);
+});
+
+test('the hatchling only comes out in the last chapter, alongside its parent', () => {
+  const pair = makePair();
+  for (const id of ['tumbuh', 'semi', 'panas', 'gugur']) {
+    runBoth(pair, id, 0, 200);
+    expect(pair.parent.group.visible, id).toBe(true);
+    expect(pair.baby.group.visible, id).toBe(false);
+  }
+  runBoth(pair, 'rumah', 10, 200);
+  expect(pair.baby.group.visible).toBe(true);
+  expect(pair.parent.group.visible).toBe(true);
+});
+
+test('it stays close to its parent, never far away and never inside it', () => {
+  const pair = makePair();
+  runBoth(pair, 'rumah', 0, 30);
+  for (let k = 0; k < 120; k++) {
+    runBoth(pair, 'rumah', 1 + k * 1.5, 3);
+    const d = pair.baby.group.position.distanceTo(pair.parent.group.position);
+    expect(d).toBeGreaterThan(5);
+    expect(d).toBeLessThan(25);
+  }
+});
+
+// ---- interaksi induk & anak
+const localOf = (from, to) => new THREE.Vector3().subVectors(to.group.position, from.group.position)
+  .applyQuaternion(from.group.quaternion.clone().invert());
+
+test('it does not keep one place: right, left, below, above, behind and now and then darting ahead', () => {
+  const pair = makePair();
+  runBoth(pair, 'rumah', 0, 30);
+  const seen = { left: 0, right: 0, below: 0, above: 0, behind: 0, ahead: 0 };
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < 400; k++) {
+    runBoth(pair, 'rumah', 1 + k * 0.5, 15);
+    const rel = localOf(pair.parent, pair.baby);
+    if (rel.x > 2.5) seen.left++;
+    if (rel.x < -2.5) seen.right++;
+    if (rel.y < -2.5) seen.below++;
+    if (rel.y > 2) seen.above++;
+    if (rel.z < -3) seen.behind++;
+    if (rel.z > 3) seen.ahead++;
+    lo = Math.min(lo, rel.y); hi = Math.max(hi, rel.y);
+  }
+  for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(15);
+  expect(seen.behind).toBeGreaterThan(seen.ahead); // mostly trailing, like a young animal
+  expect(hi - lo).toBeGreaterThan(6);
+});
+
+test('moving from place to place it swings wide around its parent, never through it', () => {
+  let closest = Infinity;
+  for (let T = 0; T < 200; T += 0.05) {
+    const c = companionPose(T, 0.7);
+    closest = Math.min(closest, Math.hypot(c.x, c.y, c.z));
+  }
+  expect(closest).toBeGreaterThan(5);
+});
+
+test('falling behind, it beats its wings hard to catch up; once close it glides', () => {
+  const pair = makePair();
+  runBoth(pair, 'rumah', 0, 60);
+  let catching = 0, nCatch = 0, easing = 0, nEase = 0;
+  for (let k = 0; k < 2400; k++) {
+    const t = 2 + k / 30;
+    runBoth(pair, 'rumah', t, 1);
+    const ph = pair.baby.genome.phases[0];
+    const dz = (companionPose(t + 0.1, ph).z - companionPose(t - 0.1, ph).z) / 0.2;
+    if (dz > 1) { catching += pair.baby.motion.flap; nCatch++; }
+    if (dz < -1) { easing += pair.baby.motion.flap; nEase++; }
+  }
+  expect(nCatch).toBeGreaterThan(50);
+  expect(nEase).toBeGreaterThan(50);
+  expect(catching / nCatch).toBeGreaterThan(easing / nEase + 0.15);
+});
+
+test('the parent looks back at its young now and then, turning its head toward the side the hatchling is on', () => {
+  const pair = makePair();
+  runBoth(pair, 'rumah', 0, 30);
+  let checks = 0, right = 0;
+  for (let k = 0; k < 1800; k++) {
+    runBoth(pair, 'rumah', 1 + k / 30, 1);
+    const { look, watch } = pair.parent.motion;
+    if (watch > 0.6 && Math.abs(look) > 0.2) {
+      checks++;
+      const rel = localOf(pair.parent, pair.baby);
+      if (Math.sign(look) === Math.sign(rel.x)) right++;
+    }
+  }
+  expect(checks).toBeGreaterThan(30);
+  expect(right / checks).toBeGreaterThan(0.85);
+});
+
+test('the parent calls and the hatchling answers a moment later', () => {
+  const pair = makePair();
+  runBoth(pair, 'rumah', 0, 30);
+  const calls = [], answers = [];
+  let pOpen = false, bOpen = false;
+  for (let k = 0; k < 1800; k++) {
+    const t = 1 + k / 30;
+    runBoth(pair, 'rumah', t, 1);
+    const p = pair.parent.motion.jaw > 0.3, b = pair.baby.motion.jaw > 0.3;
+    if (p && !pOpen) calls.push(t);
+    if (b && !bOpen) answers.push(t);
+    pOpen = p; bOpen = b;
+  }
+  expect(calls.length).toBeGreaterThanOrEqual(3);
+  for (const c of calls) {
+    const reply = answers.find(a => a > c);
+    expect(reply, `call at ${c.toFixed(1)}`).toBeDefined();
+    expect(reply - c).toBeGreaterThan(0.3);
+    expect(reply - c).toBeLessThan(1.5);
+  }
 });

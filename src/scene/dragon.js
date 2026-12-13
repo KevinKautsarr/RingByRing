@@ -25,6 +25,36 @@ const PALETTES = [
   { back: '#6E2A20', side: '#9A482B', belly: '#E4C38D', plate: '#2E2420', membrane: '#55281F', horn: '#EEE3CB', eye: '#F5D35A' },
 ];
 
+// Anak naga: hijau berlapis dengan duri magenta & selaput sayap ungu kemerahan.
+const HATCHLING = { back: '#3B5A28', side: '#78A043', belly: '#C9C47A', plate: '#8E2F66', membrane: '#7A4566', horn: '#E4D9BC', eye: '#F2C84A' };
+
+/**
+ * Genome anak naga (generasi berikutnya, bab terakhir): kepala besar, leher & ekor pendek, tanduk masih
+ * bonggol, duri sedikit, ±30% ukuran induk, dan sayap kecil yang mengepak lebih cepat.
+ */
+export function hatchlingGenome(seed = 3) {
+  const r = mulberry32(seed * 4271 + 29);
+  return {
+    seed,
+    torso: 2.6 + r() * 0.3,
+    neck: 1.5 + r() * 0.3,
+    tail: 3.2 + r() * 0.5,
+    head: 1.55 + r() * 0.15,
+    wingspan: 13 + r() * 1.5,
+    bulk: 1.0 + r() * 0.1,
+    horns: 2,
+    hornCurl: 0.35 + r() * 0.1,
+    plates: 12 + Math.floor(r() * 3),
+    plateSize: 0.55 + r() * 0.15,
+    palette: HATCHLING,
+    flapHz: 1.15 + r() * 0.2,
+    speed: 0, // terbang mengikuti induknya, bukan jalurnya sendiri
+    dir: 1,
+    phases: [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3],
+    scale: 0.24,
+  };
+}
+
 /** Genome: semua proporsi & sifat dari seed (seed sama → naga sama). Satuan: kira-kira meter. */
 export function dragonGenome(seed = 7) {
   const r = mulberry32(seed * 7919 + 13);
@@ -73,6 +103,45 @@ export function flightPath(g, t, out) {
   let y = -6 + 8 * Math.sin(0.053 * t + d) + 4 * Math.sin(0.121 * t + e + f);
   y += 10 * sm((r - 80) / 25); // di atas pegunungan, tidak menabraknya
   return out.set(Math.cos(th) * r, y, Math.sin(th) * r);
+}
+
+// ---------------------------------------------------------------- induk & anak
+
+// Tempat-tempat anak di sekitar induknya, dalam ruang induk (x = sisi kiri, y = atas, z = depan), dikunjungi
+// berurutan: kanan-belakang, bawah-belakang, menyelinap ke depan-bawah, sisi kiri, atas-belakang, kanan-bawah.
+const STATIONS = [
+  [-4.5, 0.8, -8], [0.5, -4.5, -6.5], [1.5, -5.5, 6.5], [5.5, 0.2, -4], [-1.5, 3.4, -8.5], [-6, -1.2, -3.5],
+];
+const DWELL = 9; // detik per tempat: ±6 s tinggal, ±3 s pindah
+const SAFE = 5.6; // tidak pernah lebih dekat dari ini ke induk (sayapnya)
+
+/**
+ * Posisi anak relatif terhadap induk pada waktu T (deterministik & mulus, jadi scroll bolak-balik tetap
+ * konsisten). `moving` 0–1: sedang berpindah tempat.
+ */
+export function companionPose(T, ph = 0) {
+  const n = STATIONS.length;
+  const x = T / DWELL + (ph / 6.283) * n;
+  const fl = Math.floor(x);
+  const i = ((fl % n) + n) % n;
+  const w = sm((x - fl - 0.62) / 0.38);
+  const a = STATIONS[i], b = STATIONS[(i + 1) % n];
+  const px = a[0] + (b[0] - a[0]) * w + 0.6 * Math.sin(0.53 * T + ph);
+  const py = a[1] + (b[1] - a[1]) * w + 0.5 * Math.sin(0.71 * T + 2 * ph);
+  const pz = a[2] + (b[2] - a[2]) * w + 0.8 * Math.sin(0.37 * T + ph);
+  // jarak aman yang mulus: d → √(d² + SAFE²), jadi saat berpindah ia melebar mengitari induk
+  const d = Math.hypot(px, py, pz) || 1;
+  const k = Math.sqrt(d * d + SAFE * SAFE) / d;
+  return { x: px * k, y: py * k, z: pz * k, moving: 4 * w * (1 - w) };
+}
+
+/** Mulut 0–1: sesekali menguap/menggigit, dan panggilan berkala (±11 s) — sama untuk siapa pun yang mendengar. */
+function mouthAt(g, T) {
+  const bite = Math.pow(Math.max(0, Math.sin(0.21 * T + g.phases[2])), 12);
+  return Math.max(bite, callAt(g, T));
+}
+function callAt(g, T) {
+  return Math.exp(-(((frac(T / 11 + g.phases[4] / 6.283) - 0.5) / 0.025) ** 2));
 }
 
 // ---------------------------------------------------------------- bobot kulit
@@ -201,7 +270,8 @@ function samplePolyline(pts, perSeg) {
 
 function buildDragon(g) {
   const rand = mulberry32(g.seed * 31 + 5);
-  const pal = Object.fromEntries(Object.entries(PALETTES[g.palette]).map(([k, v]) => [k, new Color(v)]));
+  const src = typeof g.palette === 'object' ? g.palette : PALETTES[g.palette];
+  const pal = Object.fromEntries(Object.entries(src).map(([k, v]) => [k, new Color(v)]));
   const tmp = new Color();
   const jitter = (base, amt = 0.07) => tmp.copy(base).multiplyScalar(1 + (rand() - 0.5) * 2 * amt).clone();
 
@@ -644,8 +714,13 @@ function sliver(m, c, ay, az, ax, w, color) {
 
 const SHOWN = new Set(['tumbuh', 'semi', 'panas', 'gugur', 'rumah']);
 
-export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
-  const genome = dragonGenome(seed);
+/**
+ * `genome`: ganti genome ber-seed (mis. hatchlingGenome). `shownIn`: bab tempat naga ini terbang.
+ * `follow`: naga lain yang dibuntuti, sedikit di belakang & ke samping, alih-alih jalurnya sendiri.
+ */
+export function createDragon(parent, { seed = 7, reducedMotion = false, genome: given, shownIn, follow } = {}) {
+  const genome = given ?? dragonGenome(seed);
+  const shown = shownIn ? new Set(shownIn) : SHOWN;
   const d = buildDragon(genome);
 
   // satu geometri, dua kelompok material: kulit (bersisi, buram) & selaput sayap (dua sisi, tembus cahaya)
@@ -688,10 +763,35 @@ export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
   const eul = new Euler(0, 0, 0, 'YZX');
   let show = 0, vis = 0, flap = 0.7, phase = 0, started = false;
   const tailState = d.tail.map(() => ({ yaw: 0, vy: 0, pitch: 0, vp: 0 }));
-  const [ph0, ph1, ph2, ph3] = genome.phases;
+  const [ph0, ph1, , ph3] = genome.phases;
   const H = 0.25;
 
   const setRot = (b, x, y, z) => { eul.set(x, y, z); b.quaternion.setFromEuler(eul); };
+
+  // Jalur: milik sendiri, atau berkeliling di sekitar induk (companionPose) dalam ruang terbang induk.
+  const ahead = new Vector3(), side = new Vector3(), behindP = new Vector3(), Y = new Vector3(0, 1, 0);
+  const pathAt = follow
+    ? (T, out) => {
+      const g = follow.genome;
+      flightPath(g, T + 0.2, ahead);
+      flightPath(g, T - 0.2, behindP);
+      flightPath(g, T, out);
+      ahead.sub(behindP).normalize();
+      side.crossVectors(Y, ahead).normalize(); // sumbu +x induk (sisi kiri)
+      const c = companionPose(T, ph0);
+      return out.addScaledVector(side, c.x).addScaledVector(Y, c.y).addScaledVector(ahead, c.z);
+    }
+    : (T, out) => flightPath(genome, T, out);
+
+  // Interaksi: induk sesekali menoleh memeriksa anaknya; anak selalu mengawasi induknya.
+  let watched = null;
+  const motion = { look: 0, watch: 0, flap: 0.7, jaw: 0, moving: 0 };
+  const rel = new Vector3(), inv = new Quaternion();
+  /** Sudut toleh (rad, dalam ruang naga ini) ke arah naga lain, dibatasi seberapa jauh leher bisa menoleh. */
+  const yawTo = (other, max) => {
+    rel.subVectors(other.group.position, group.position).applyQuaternion(inv.copy(group.quaternion).invert());
+    return clamp(Math.atan2(rel.x, rel.z), -max, max);
+  };
 
   /** Pose sayap: kepak di bahu, lipat di siku & pergelangan, ujung jari tertinggal (lengkung selaput). */
   const poseWing = (w, A, p, T) => {
@@ -719,9 +819,11 @@ export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
   };
 
   return {
-    group, mesh, genome, skeleton: mesh.skeleton,
+    group, mesh, genome, skeleton: mesh.skeleton, motion,
+    /** Induk: awasi naga ini (biasanya anaknya). */
+    watch(other) { watched = other; },
     apply(state) {
-      show = SHOWN.has(state.chapter.id) ? 1 : 0;
+      show = shown.has(state.chapter.id) ? 1 : 0;
     },
     update(dtIn, t) {
       const dt = Math.min(0.05, Math.max(0, dtIn));
@@ -735,9 +837,9 @@ export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
       if (!group.visible) return;
 
       const T = reducedMotion ? t * 0.5 : t;
-      flightPath(genome, T, P);
-      flightPath(genome, T + H, P1);
-      flightPath(genome, T - H, P0);
+      pathAt(T, P);
+      pathAt(T + H, P1);
+      pathAt(T - H, P0);
       vel.subVectors(P1, P0).divideScalar(2 * H);
       acc.copy(P1).add(P0).addScaledVector(P, -2).divideScalar(H * H);
       fwd.copy(vel).normalize();
@@ -755,8 +857,16 @@ export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
 
 
       // kepak saat naik, meluncur saat turun — berganti pelan, tak pernah meloncat
-      const want = reducedMotion ? 0 : clamp(0.45 + vel.y * 0.3 + 0.4 * Math.sin(0.05 * T + ph0), 0, 1);
-      flap += (want - flap) * (1 - Math.exp(-dt * 1.2));
+      let want;
+      if (reducedMotion) want = 0;
+      else if (follow) {
+        // anak: mengepak keras saat mengejar ke depan, meluncur saat membiarkan diri tertinggal
+        const dz = (companionPose(T + 0.1, ph0).z - companionPose(T - 0.1, ph0).z) / 0.2;
+        want = clamp(0.45 + 0.4 * dz + 0.15 * vel.y + 0.15 * Math.sin(0.4 * T + ph1), 0.05, 1);
+        motion.moving = companionPose(T, ph0).moving;
+      } else want = clamp(0.45 + vel.y * 0.3 + 0.4 * Math.sin(0.05 * T + ph0), 0, 1);
+      flap += (want - flap) * (1 - Math.exp(-dt * (follow ? 2.5 : 1.2)));
+      motion.flap = flap;
       phase += dt * genome.flapHz * (0.75 + 0.25 * flap) * (reducedMotion ? 0.5 : 1);
       const A = flap;
       const lift = liftAt(phase);
@@ -770,11 +880,22 @@ export function createDragon(parent, { seed = 7, reducedMotion = false } = {}) {
       setRot(d.lumbar, 0, -0.02 * Math.sin(0.7 * T + ph1), 0);
 
       // leher terangkat sedikit, kepala tetap datar & menoleh ke arah belokan
-      const look = clamp(turn * 0.9, -0.6, 0.6);
+      let look = clamp(turn * 0.9, -0.6, 0.6);
+      if (watched?.group.visible) {
+        // induk menoleh ke anaknya saat si anak berpindah tempat dan saat memanggilnya
+        const wantWatch = Math.max(watched.motion.moving, callAt(genome, T + 0.3));
+        motion.watch += (wantWatch - motion.watch) * (1 - Math.exp(-dt * 2.5));
+        look += (yawTo(watched, 1.1) - look) * motion.watch;
+      } else if (follow) {
+        look += (yawTo(follow, 0.9) - look) * 0.5; // anak selalu melirik induknya
+      }
+      motion.look = look;
       d.neck.forEach((n, k) => setRot(n, k < 4 ? -0.07 : 0.06 + 0.02 * A * lift, look / d.neck.length + 0.01 * Math.sin(0.4 * T + k * 0.3), 0));
-      setRot(d.head, 0.06 - 0.03 * A * lift, look * 0.15, 0);
-      const bite = Math.pow(Math.max(0, Math.sin(0.21 * T + ph2)), 12);
-      setRot(d.jaw, 0.05 + 0.38 * bite, 0, 0);
+      setRot(d.head, 0.06 - 0.03 * A * lift - 0.12 * motion.jaw, look * 0.15, 0); // dagu terangkat saat bersuara
+      // induk memanggil; anak menjawab ±0.8 s kemudian (cicitan bermulut lebar)
+      const mouth = follow ? mouthAt(follow.genome, T - 0.8) : mouthAt(genome, T);
+      motion.jaw = mouth;
+      setRot(d.jaw, 0.05 + (follow ? 0.45 : 0.38) * mouth, 0, 0);
       const blink = Math.exp(-(((frac(T / 4.7 + ph3) - 0.5) / 0.012) ** 2));
       for (const e of d.eyes) e.scale.set(1, 1 - 0.9 * blink, 1);
 
