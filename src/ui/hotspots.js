@@ -72,6 +72,7 @@ export function createHotspots(root, { onAction = () => {} } = {}) {
     el.setAttribute('aria-haspopup', 'dialog');
     el.innerHTML = `
       <span class="spot__rings" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="spot__arrow" aria-hidden="true"></span>
       <span class="spot__label"></span>`;
     el.querySelector('.spot__label').textContent = h.label;
     el.addEventListener('click', () => (openId === h.id ? close() : open(h)));
@@ -88,7 +89,7 @@ export function createHotspots(root, { onAction = () => {} } = {}) {
     },
     /**
      * @param active hotspot aktif dari activeHotspots(state)
-     * @param project (h) → { x, y, onScreen } posisi layar jangkar
+     * @param project (h) → { x, y, onScreen, edge?, angle? } posisi layar jangkar; `edge`: ditempel di tepi layar, panah ke arah `angle`
      */
     update(active, project) {
       const ids = new Set(active.map(h => h.id));
@@ -106,6 +107,8 @@ export function createHotspots(root, { onAction = () => {} } = {}) {
         b.el.classList.toggle('is-off', !on);
         b.el.tabIndex = on ? 0 : -1;
         b.el.style.opacity = String(on ? Math.round(h.opacity * 1000) / 1000 : 0);
+        b.el.classList.toggle('spot--edge', Boolean(p?.edge));
+        if (p?.edge) b.el.style.setProperty('--edge-angle', `${p.angle.toFixed(3)}rad`);
         if (p) {
           b.el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0)`;
           b.el.classList.toggle('spot--left', p.x > innerWidth * 0.62);

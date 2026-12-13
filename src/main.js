@@ -37,6 +37,7 @@ import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
 import { activeHotspots } from './core/hotspots.js';
 import { canRide } from './core/device.js';
+import { edgePoint } from './core/edgeHint.js';
 import { orbitPosition } from './core/orbit.js';
 import { boot, createLoader, showStatic } from './ui/loader.js';
 
@@ -221,13 +222,20 @@ function frame(now) {
   } else residentLabels.update(state, []);
   hotspots.update(activeHotspots(state, { canRide: rideOk }), h => {
     const f = anchors[h.anchor];
-    return f ? projectPoint(f(projVec2), stage.camera) : null;
+    if (!f) return null;
+    const world = f(projVec2);
+    const p = projectPoint(projVec3.copy(world), stage.camera);
+    if (p.onScreen || !h.edge) return p;
+    // di luar layar: tempel di tepi ke arah benda (arah dalam ruang kamera)
+    world.applyMatrix4(stage.camera.matrixWorldInverse);
+    return { ...edgePoint(world, viewport.w, viewport.h), onScreen: true, edge: true };
   });
   debug?.update(state);
   requestAnimationFrame(frame);
 }
 const projVec = new Vector3();
 const projVec2 = new Vector3();
+const projVec3 = new Vector3();
 // Ukuran kanvas (CSS 100vh: tinggi viewport besar yang stabil). Di HP, innerHeight berubah tiap bilah
 // alamat muncul/hilang; kanvas tidak, jadi proyeksi & sentuhan memakai ukuran kanvas.
 const viewport = { w: innerWidth, h: innerHeight };
