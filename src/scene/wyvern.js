@@ -15,7 +15,9 @@ import {
 // sisi bawah selaput sayap (paling terang dekat badan). Sumbu istirahat sama seperti naga: moncong +z,
 // punggung +y, sayap kiri +x. Dibangun dalam satuan dunia (skala 1).
 
-const PALETTE = { back: '#1E1A1A', flank: '#4A2E22', belly: '#7A4A2C', ember: '#FF7A2A', horn: '#C9B9A0', eye: '#FFB347', membrane: '#2A1A16' };
+// Warna disamakan dengan anak naga (permintaan pemilik): hijau berlapis, duri magenta, selaput ungu kemerahan.
+// `ember` = warna aksen (ujung duri, tepi selaput, mulut); bersinar sangat lembut.
+const PALETTE = { back: '#3B5A28', flank: '#78A043', belly: '#C9C47A', ember: '#8E2F66', horn: '#E4D9BC', eye: '#F2C84A', membrane: '#7A4566' };
 
 /** Genome wyvern: proporsi dari seed (seed sama → wyvern sama). */
 export function wyvernGenome(seed = 11) {
@@ -149,7 +151,7 @@ export function buildWyvern(g) {
       c.multiplyScalar(cell ? 0.9 : 1.08);
       // celah sisik: pita tipis di sisi badan yang memancarkan bara dari dalam
       const seam = Math.floor(z / 0.1) % 6 === 0 && up > -0.45 && up < 0.35 && z > zTail * 0.8 && z < zChest + 0.3;
-      if (seam) { c.lerp(pal.ember, 0.12); glow = 0.18; }
+      if (seam) c.multiplyScalar(0.92); // celah sisik: garis sedikit lebih gelap
       if (up < -0.6 && Math.floor(z / 0.2) % 2) c.multiplyScalar(1.07); // sisik perut melintang
     }
     if (up > 0.92) c.multiplyScalar(0.85); // garis punggung
@@ -315,11 +317,11 @@ export function buildWyvern(g) {
 
     // ---- selaput: urat halus, tepi belakang bergerigi; bara paling kuat dekat badan (sisi bawah lebih terang lewat shader)
     const memColor = (u, v, edge, near) => {
-      const c = pal.membrane.clone().lerp(pal.flank, 0.25);
-      if (Math.abs(((v * 4 + 0.5) % 1) - 0.5) < 0.06) c.lerp(pal.back, 0.5); // urat
+      const c = pal.membrane.clone();
+      if (Math.abs(((v * 4 + 0.5) % 1) - 0.5) < 0.06) c.multiplyScalar(0.8); // urat
       if (edge) c.lerp(pal.ember, 0.35);
       const glow = Math.max(edge ? 0.7 : 0, 0.95 * (1 - near) ** 1.4);
-      c.lerp(pal.ember, 0.2 * (1 - near) ** 2);
+      c.lerp(pal.ember, 0.25 * (1 - near) ** 2);
       return lit(jitter(c, 0.05), glow);
     };
     const panel = (A, Bp, wA, wB, U, VN, scallop, sag, nearAt) => {
@@ -377,7 +379,7 @@ export function buildWyvern(g) {
     ball(hide, c, 0.07, solo(idx(eb)), lit(pal.eye, 0.8));
     sliver(hide, [c[0] + s * 0.066, c[1], c[2] + 0.015], [0, 0.06, 0], [0, 0, 0.014], [s * 0.01, 0, 0], solo(idx(eb)), new Color('#140C08'));
   }
-  const spikeCol = k => jitter(pal.back.clone().lerp(pal.flank, 0.3 + 0.15 * (k % 2)), 0.08);
+  const spikeCol = k => jitter(pal.back.clone().lerp(pal.ember, 0.35 + 0.15 * (k % 2)), 0.08);
   /** Duri dua bagian: pangkal gelap, ujung berbara. */
   const spike = (base, tip, r, w, k = 0, glowTip = true) => {
     const mid = lerp3(base, tip, 0.6);
@@ -467,7 +469,7 @@ export function buildWyvern(g) {
 
 /** Bahan dengan cahaya bara per titik: emisif dikali atribut `glow`; selaput: sisi bawah lebih terang; salju di bidang yang menghadap ke atas. */
 function emberMaterial(opts, { underside = 1, snow = { value: 0 } } = {}) {
-  const mat = farFog(new MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, fog: true, emissive: new Color(PALETTE.ember), emissiveIntensity: 1.2, ...opts }), 0.26, 0.72, 0.12);
+  const mat = farFog(new MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, fog: true, emissive: new Color(PALETTE.ember), emissiveIntensity: 0.3, ...opts }), 0.26, 0.72, 0.12);
   const fog = mat.onBeforeCompile;
   mat.onBeforeCompile = shader => {
     fog(shader);
@@ -542,7 +544,7 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
   pick.position.set(0, 0.2, 0.6);
   group.add(pick);
 
-  let wake = 0, target = 0, mode = 'rest';
+  let wake = 0, target = 0, called = false, mode = 'rest';
   const P = REST;
 
   // ---- bidik: quaternion lokal yang memutar arah istirahat tiap ruas ke arah tujuan
@@ -624,14 +626,19 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     get wake() { return wake; },
     get mode() { return mode; },
     setMode(m) { mode = m; },
+    /** Ada yang datang untuk menunggang: bangun. */
+    wakeUp() { called = true; },
+    /** Kembali tidur (setelah mendarat). */
+    sleep() { called = false; },
     apply(state) {
       target = wakeOf(state);
       snow.value = Math.min(1, (state.snowCover ?? 0)) * 0.75;
     },
     update(dt, t) {
       // bangun mengikuti scroll, tetapi dihaluskan supaya lompatan bab tidak membuatnya tersentak
-      wake += (target - wake) * Math.min(1, dt * 3);
-      if (Math.abs(target - wake) < 1e-3) wake = target;
+      const goal = called ? 1 : target;
+      wake += (goal - wake) * Math.min(1, dt * (called ? 2.2 : 1.2));
+      if (Math.abs(goal - wake) < 1e-3) wake = goal;
       if (mode === 'rest') applyRest(t);
     },
   };

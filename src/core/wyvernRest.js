@@ -2,11 +2,13 @@
 
 const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 
-/** 0 = tidur, 1 = bangun. Bangun saat progres lokal bab `rumah` 0,10 → 0,30. */
+/**
+ * Dari cerita saja wyvern selalu tidur (0), bab terakhir pun; ia bangun hanya saat ada yang datang
+ * menungganginya (lihat `wakeUp()` pada wyvern). Dipertahankan sebagai fungsi supaya mudah diubah.
+ */
 export function wakeOf(state) {
-  const { id, local } = state.chapter;
-  if (id !== 'rumah') return 0;
-  return smooth((local - 0.1) / 0.2);
+  void state;
+  return 0;
 }
 
 const TAIL_LAG = 0.025; // detik per ruas: gelombang ekor menjalar dari pangkal ke ujung
