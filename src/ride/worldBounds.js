@@ -1,0 +1,121 @@
+import { Box3 } from 'three';
+
+// Batas dunia yang tidak terlihat untuk mode tunggang naga. Dua lapis:
+//  - `push`: dorongan lembut (percepatan) yang makin kuat saat naga mendekati batas — terasa seperti udara
+//    yang mendorong balik, bukan dinding;
+//  - `resolve`: lantai keras di bawahnya — titik yang tetap masuk dikembalikan ke permukaan + jarak aman,
+//    lengkap dengan normal permukaan supaya gerak terbang bisa meluncur menyusurinya.
+// Bentuk: lingkaran samping, plafon datar, tanah = bola besar (seperti daratan bawah), gunung = kerucut,
+// pulau = bola.
+
+const smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+
+/**
+ * @param {object} d
+ * @param {number} [d.side=185] jari-jari batas samping (dari pusat dunia)
+ * @param {number} [d.margin=20] jarak mulai dorongan dari batas samping, plafon & tanah
+ * @param {number} [d.ceiling=70] tinggi plafon
+ * @param {{radius:number, top:number}} [d.ground] bola tanah: puncak di `top` (y), jari-jari `radius`
+ * @param {number} [d.clearance=3] jarak aman minimum di atas tanah
+ * @param {{x:number,z:number,baseY:number,foot:number,height:number}[]} [d.mountains]
+ * @param {{x:number,y:number,z:number,r:number}[]} [d.islands]
+ */
+export function createWorldBounds({
+  side = 185, margin = 20, ceiling = 70, ground = { radius: 600, top: -30 }, clearance = 3,
+  mountains = [], islands = [], strength = 40,
+} = {}) {
+  const R = ground.radius;
+  const groundAt = (x, z) => {
+    const r2 = x * x + z * z;
+    return ground.top - R + Math.sqrt(Math.max(0, R * R - r2));
+  };
+  const near = 6; // jangkauan dorongan gunung & pulau
+  /** Jari-jari kerucut gunung pada ketinggian y (0 di atas puncak). */
+  const coneR = (m, y) => m.foot * Math.max(0, 1 - (y - m.baseY) / m.height);
+
+  function push(p, out) {
+    out.x = 0; out.y = 0; out.z = 0;
+    // samping
+    const r = Math.hypot(p.x, p.z);
+    if (r > side - margin && r > 1e-6) {
+      const k = strength * smooth((r - (side - margin)) / margin) * 1.5;
+      out.x -= (p.x / r) * k; out.z -= (p.z / r) * k;
+    }
+    // plafon
+    if (p.y > ceiling - margin) out.y -= strength * smooth((p.y - (ceiling - margin)) / margin);
+    // tanah
+    const g = groundAt(p.x, p.z) + clearance;
+    if (p.y < g + margin) out.y += strength * smooth((g + margin - p.y) / margin) * 1.5;
+    // gunung: dorong keluar dari kerucut (menyamping & ke atas)
+    for (const m of mountains) {
+      const dx = p.x - m.x, dz = p.z - m.z, h = Math.hypot(dx, dz);
+      const cr = coneR(m, p.y);
+      if (cr <= 0 && p.y > m.baseY + m.height + near) continue;
+      const gap = h - cr;
+      if (gap < near) {
+        const k = strength * smooth((near - gap) / near);
+        if (h > 1e-6) { out.x += (dx / h) * k; out.z += (dz / h) * k; }
+        out.y += k * 0.6;
+      }
+    }
+    // pulau
+    for (const s of islands) {
+      const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, d = Math.hypot(dx, dy, dz);
+      const gap = d - s.r;
+      if (gap < near && d > 1e-6) {
+        const k = strength * smooth((near - gap) / near);
+        out.x += (dx / d) * k; out.y += (dy / d) * k; out.z += (dz / d) * k;
+      }
+    }
+    return out;
+  }
+
+  /** Kembalikan `p` ke luar semua batas keras (mengubah p). `p.normal` = normal permukaan terakhir, atau null. */
+  function resolve(p) {
+    let normal = null;
+    const setN = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; normal = { x: x / l, y: y / l, z: z / l }; };
+    for (const s of islands) {
+      const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, d = Math.hypot(dx, dy, dz);
+      if (d < s.r) {
+        const k = d > 1e-6 ? s.r / d : 0;
+        if (k) { p.x = s.x + dx * k; p.y = s.y + dy * k; p.z = s.z + dz * k; setN(dx, dy, dz); } else { p.y = s.y + s.r; setN(0, 1, 0); }
+      }
+    }
+    for (const m of mountains) {
+      const dx = p.x - m.x, dz = p.z - m.z, h = Math.hypot(dx, dz);
+      const cr = coneR(m, p.y);
+      if (h < cr) {
+        // keluar menyamping ke permukaan kerucut (lebih alami daripada terangkat ke puncak)
+        const ux = h > 1e-6 ? dx / h : 1, uz = h > 1e-6 ? dz / h : 0;
+        p.x = m.x + ux * cr; p.z = m.z + uz * cr;
+        setN(ux * m.height, m.foot, uz * m.height);
+      }
+    }
+    const r = Math.hypot(p.x, p.z);
+    if (r > side) { p.x *= side / r; p.z *= side / r; setN(-p.x, 0, -p.z); }
+    if (p.y > ceiling) { p.y = ceiling; setN(0, -1, 0); }
+    const g = groundAt(p.x, p.z) + clearance;
+    if (p.y < g) { p.y = g; setN(0, 1, 0); }
+    p.normal = normal;
+    return p;
+  }
+
+  return { push, resolve, groundAt, side, ceiling };
+}
+
+/**
+ * Deskriptor batas dari dunia yang sudah ada: gunung daratan bawah (posisi, kaki, tinggi dari bounding box),
+ * pulau-pulau kepulauan (posisi, ukuran × 1,2) dan pulau utama.
+ */
+export function boundsFromWorld({ lowlands, archipelago }, { island = { x: 0, y: -2, z: 0, r: 6 } } = {}) {
+  const mountains = (lowlands?.mountains ?? []).map(m => {
+    m.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(m); // gunung bisa berupa grup (lereng, batu, salju)
+    return { x: m.position.x, z: m.position.z, baseY: m.position.y, foot: m.userData.foot, height: box.max.y - m.position.y };
+  });
+  const islands = [...(archipelago?.islands ?? []), ...(archipelago?.distant ?? [])].map(i => ({
+    x: i.position.x, y: i.position.y - i.userData.size * 0.6, z: i.position.z, r: i.userData.size * 1.2,
+  }));
+  islands.push(island);
+  return { mountains, islands };
+}
