@@ -225,3 +225,19 @@ test('taking off unfolds the wings from the resting fold to full spread', () => 
   w.group.updateMatrixWorld(true);
   expect(Math.abs(tipOf(w, 0).distanceTo(tipOf(w, 1)) - folded)).toBeLessThan(0.5);
 });
+
+test('asleep, no part of it sinks into the ground — the head rests on it (owner asked)', () => {
+  const perch = new THREE.Vector3(0, 0, 0);
+  const w = createWyvern(new THREE.Group(), { perch });
+  const v = new THREE.Vector3();
+  for (const t of [0, 1.3, 2.6]) { // through a breath
+    w.update(0.05, t);
+    w.group.updateMatrixWorld(true);
+    w.mesh.skeleton.update();
+    const pos = w.mesh.geometry.attributes.position;
+    let min = Infinity;
+    for (let i = 0; i < pos.count; i += 2) { w.mesh.getVertexPosition(i, v); v.applyMatrix4(w.mesh.matrixWorld); min = Math.min(min, v.y); }
+    expect(min).toBeGreaterThan(perch.y - 0.06);
+    expect(min).toBeLessThan(perch.y + 0.35); // still lying on it, not floating
+  }
+});

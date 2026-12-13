@@ -498,7 +498,7 @@ export const REST = {
   wingLie: { elbow: [1.05, 1.2, 0.6], wrist: [1.25, -0.85, 2.0], fingers: [[-0.12, 0.5, -1], [-0.04, 0.36, -1], [0.05, 0.2, -1]] },
   wingStand: { elbow: [1.0, 0.95, 0.75], wrist: [1.3, -1.82, 2.05], fingers: [[-0.1, 0.62, -1], [-0.03, 0.48, -1], [0.05, 0.32, -1]] },
   // kaki belakang terlipat di bawah badan saat berbaring
-  legLie: (zHip) => [[0.95, -0.45, zHip + 0.6], [1.0, -0.86, zHip - 0.2], [1.0, -0.9, zHip + 0.42], [1.0, -0.92, zHip + 0.78]],
+  legLie: (zHip) => [[0.95, -0.45, zHip + 0.6], [1.0, -0.8, zHip - 0.2], [1.0, -0.74, zHip + 0.42], [1.0, -0.7, zHip + 0.78]], // cakar di atas tanah, tidak menembus
 };
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -613,11 +613,11 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     const n = d.neck.length;
     d.neck.forEach((b, k) => {
       const f = k / (n - 1);
-      const sleepX = 0.055 + 0.05 * f, sleepY = 0.1;
+      const sleepX = 0.02 + 0.025 * f, sleepY = 0.1;
       const awakeX = f < 0.5 ? -0.13 : 0.1;
       b.rotation.set(mix(sleepX, awakeX, pose.neckLift), mix(sleepY, pose.headYaw / n, pose.neckLift), 0);
     });
-    d.head.rotation.set(mix(0.25, -0.05, pose.neckLift), pose.headYaw * 0.35, mix(0.35, 0, pose.neckLift));
+    d.head.rotation.set(mix(0.0, -0.05, pose.neckLift), pose.headYaw * 0.35, mix(0.35, 0, pose.neckLift));
     d.jaw.rotation.x = 0;
     // ekor: melingkar ke sisi yang sama saat tidur, bergoyang seperti gelombang
     d.tail.forEach((b, k) => {
