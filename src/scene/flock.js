@@ -16,10 +16,13 @@ const RADIUS = 31;
 const HEIGHT = 3.8;
 const PERIOD = 150; // detik untuk satu putaran penuh
 
-/** 1 = mengepak, 0 = meluncur dengan sayap terbentang. Kawanan berirama hampir serempak. */
-export function flapAmount(i, t) {
+// Tiap burung meniru burung di depannya (seperti pelikan): kepak & luncur merambat ke belakang barisan.
+const WAVE = 0.28; // detik per posisi di belakang pemimpin
+
+/** 1 = mengepak, 0 = meluncur dengan sayap terbentang. `rank` = posisi di belakang pemimpin (0 = pemimpin). */
+export function flapAmount(rank, t) {
   const period = 4.6;
-  const ph = (((t + i * 0.18) % period) + period) % period;
+  const ph = (((t - rank * WAVE) % period) + period) % period;
   const on = period * 0.55;
   return sm(ph / 0.35) * (1 - sm((ph - on) / 0.45));
 }
@@ -75,6 +78,25 @@ function birdMesh(mat) {
   return g;
 }
 
+const SIDE = 1.15, BACK = 1.3, LIFT = 0.07;
+
+/**
+ * Tempat burung ke-i dalam formasi pada waktu t: `side` (+ = kiri), `back` (di belakang pemimpin), `up`,
+ * dan `rank` (posisi di belakang pemimpin, kontinu). Burung tersusun berurutan melintang formasi; puncak V
+ * bergeser pelan di sepanjang urutan itu, jadi bentuknya berganti antara V simetris, V timpang, dan satu
+ * garis miring (echelon) — tanpa ada burung yang saling menyilang.
+ */
+export function formationSlot(i, n, t, ph = 0) {
+  const c = (n - 1) / 2;
+  const s = Math.sin((2 * Math.PI * t) / 240 + ph); // berganti bentuk sangat pelan
+  const shape = Math.max(-1, Math.min(1, 1.25 * s * s * s)); // lebih sering V, sesekali echelon
+  const apex = c + c * shape;
+  const d = i - apex;
+  const E = 0.15;
+  const rank = Math.sqrt(d * d + E) - Math.sqrt(E); // lembut di puncak, tanpa patahan
+  return { side: d * SIDE, back: rank * BACK, up: rank * LIFT, rank };
+}
+
 /**
  * Kawanan burung yang terbang melingkar dalam formasi V.
  * Opsi: `radius`, `height` (y pusat), `period` (detik/putaran), `dir` (1 = searah jarum jam dari atas),
@@ -86,10 +108,12 @@ export function createFlock(parent, {
   scale = 1.25, opacity = 0.5, name = 'Flock', centre: [cx, cz] = [0, 0],
 } = {}) {
   const ang = t => -dir * ((t + phase) / period) * Math.PI * 2;
-  /** Pusat kawanan: mengitari pulau dengan kecepatan tetap, naik-turun sangat halus. */
+  /** Pemimpin kawanan: mengitari pusatnya, jari-jari & ketinggian berubah pelan (bukan lingkaran sempurna). */
   const centre = (t, out) => {
     const a = ang(t);
-    return out.set(cx + Math.cos(a) * radius, height + 0.6 * Math.sin(a * 2) + 0.25 * Math.sin(t * 0.25), cz + Math.sin(a) * radius);
+    const r = radius * (1 + 0.05 * Math.sin(0.043 * t + phase));
+    const y = height + 0.6 * Math.sin(a * 2) + 0.45 * Math.sin(0.031 * t + phase * 0.7) + 0.2 * Math.sin(t * 0.25);
+    return out.set(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r);
   };
   const group = new Group();
   group.name = name;
@@ -101,16 +125,26 @@ export function createFlock(parent, {
   parent.add(group);
 
   let arrive = 1;
-  const c0 = new Vector3(), tan = new Vector3(), side = new Vector3();
+  // burung 0 di tengah urutan (pemimpin saat formasi V), lalu bergantian kiri-kanan ke luar
+  const mid = Math.floor((count - 1) / 2);
+  const order = i => (i === 0 ? mid : mid + (i % 2 ? 1 : -1) * Math.ceil(i / 2));
+  const c0 = new Vector3(), c1 = new Vector3(), tan = new Vector3(), side = new Vector3();
+  const heading = t => {
+    centre(t + 0.05, c1); centre(t - 0.05, c0);
+    return Math.atan2(c1.x - c0.x, c1.z - c0.z);
+  };
   const posOf = (i, t, out) => {
-    centre(t, c0);
-    // arah terbang = garis singgung lingkaran
-    const a = ang(t);
-    tan.set(dir * Math.sin(a), 0, -dir * Math.cos(a));
+    centre(t + 0.05, c1); centre(t - 0.05, c0);
+    tan.subVectors(c1, c0).setY(0).normalize(); // arah terbang pemimpin
     side.crossVectors(UP, tan).normalize();
-    // formasi V yang rapi: pemimpin di depan, sisanya bergantian kiri-kanan di belakangnya
-    const row = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);
-    out.copy(c0).addScaledVector(tan, -row * 1.3).addScaledVector(side, s * row * 1.15);
+    centre(t, c0);
+    // lintasan = pusat formasi, jadi kawanan tetap mengitari titik yang sama apa pun bentuknya
+    let mb = 0, ms = 0;
+    for (let k = 0; k < count; k++) { const sl = formationSlot(k, count, t, phase); mb += sl.back; ms += sl.side; }
+    mb /= count; ms /= count;
+    const slot = formationSlot(order(i), count, t, phase);
+    out.copy(c0).addScaledVector(tan, mb - slot.back).addScaledVector(side, slot.side - ms);
+    out.y += slot.up;
     // ayunan kecil saja, supaya tetap teratur tapi tidak kaku
     out.y += 0.05 * Math.sin(t * 0.9 + i * 1.3);
     out.addScaledVector(side, 0.04 * Math.sin(t * 0.6 + i * 2.1));
@@ -129,19 +163,25 @@ export function createFlock(parent, {
     update(time) {
       if (!group.visible) return;
       const t = reducedMotion ? 20 : time;
+      // miring bersama ke dalam belokan, sebanding laju belok
+      let dh = heading(t + 0.5) - heading(t - 0.5);
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      const bank = Math.max(-0.35, Math.min(0.35, -dh * 4.5));
       birds.forEach((b, i) => {
         posOf(i, t, p);
         posOf(i, t + 0.05, q);
         v.subVectors(q, p).normalize();
-        const f = reducedMotion ? 0 : flapAmount(i, t);
-        const beat = Math.sin(t * 9 + i * 0.4);
+        // kepak meniru burung di depan: gelombang merambat dari pemimpin ke ujung barisan
+        const lag = formationSlot(order(i), count, t, phase).rank * WAVE;
+        const f = reducedMotion ? 0 : flapAmount(lag / WAVE, t);
+        const beat = Math.sin((t - lag) * 9);
         b.position.copy(p);
         b.position.y += beat * 0.025 * f;
-        b.rotation.set(-Math.asin(Math.max(-1, Math.min(1, v.y))), Math.atan2(v.x, v.z), 0);
+        b.rotation.set(-Math.asin(Math.max(-1, Math.min(1, v.y))), Math.atan2(v.x, v.z), reducedMotion ? 0 : bank);
         b.userData.wings.forEach((w, k) => {
           const s = k ? 1 : -1; // sayap kiri (−x) & kanan (+x)
           w.rotation.z = -s * (f * beat * 0.75 + (1 - f) * 0.1);
-          w.userData.tip.rotation.z = -s * f * Math.sin(t * 9 + i * 0.4 - 0.6) * 0.5;
+          w.userData.tip.rotation.z = -s * f * Math.sin((t - lag) * 9 - 0.6) * 0.5;
         });
       });
     },

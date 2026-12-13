@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createFlock, flapAmount } from '../src/scene/flock.js';
+import { createFlock, flapAmount, formationSlot } from '../src/scene/flock.js';
 import { stateAt } from './helpers.js';
 
 const make = () => createFlock(new THREE.Group(), { count: 9 });
@@ -109,4 +109,73 @@ test('a flock can wheel round a point other than the island, such as a far mount
   const c = f.birds.reduce((s, b) => s.add(b.position), new THREE.Vector3()).divideScalar(f.birds.length);
   expect(Math.hypot(c.x + 150, c.z + 40)).toBeLessThan(26);
   expect(Math.hypot(c.x + 150, c.z + 40)).toBeGreaterThan(12);
+});
+
+// ---- kawanan yang lebih alami (pelikan, angsa): rapi, tapi tidak kaku
+test('the wingbeat ripples back from the leader, each bird copying the one ahead', () => {
+  // first moment of flapping after a glide, for a bird `rank` places behind the leader
+  const onset = rank => {
+    let gliding = false;
+    for (let t = 0; t < 20; t += 0.01) {
+      const f = flapAmount(rank, t);
+      if (f < 0.05) gliding = true;
+      else if (gliding && f > 0.5) return t;
+    }
+    return NaN;
+  };
+  const lead = onset(0), fourth = onset(4);
+  expect(fourth - lead).toBeGreaterThan(0.7);
+  expect(fourth - lead).toBeLessThan(1.6);
+});
+
+test('the formation slowly changes between a V, a lopsided V and a single slanting line, without birds crossing', () => {
+  const n = 9;
+  let symmetric = false, echelon = false;
+  for (let t = 0; t < 400; t += 1) {
+    const slots = Array.from({ length: n }, (_, i) => formationSlot(i, n, t, 0));
+    const left = slots.filter(s => s.side > 0.5).length, right = slots.filter(s => s.side < -0.5).length;
+    if (Math.abs(left - right) <= 1) symmetric = true;
+    if (Math.min(left, right) === 0) echelon = true;
+    // birds keep their order across the formation, so the lines never tangle
+    for (let i = 1; i < n; i++) expect(slots[i].side).toBeGreaterThan(slots[i - 1].side);
+    // tidy spacing: neither bunched up nor straggling
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const d = Math.hypot(slots[i].side - slots[j].side, slots[i].back - slots[j].back);
+      expect(d).toBeGreaterThan(0.9);
+    }
+    // everyone behind the leader rides a little higher than the bird ahead (upwash off its wingtip)
+    const lead = slots.reduce((a, s) => (s.back < a.back ? s : a));
+    slots.forEach(s => { if (s.back > lead.back + 1) expect(s.up).toBeGreaterThan(lead.up); });
+  }
+  expect(symmetric).toBe(true);
+  expect(echelon).toBe(true);
+});
+
+test('the whole flock banks together into its turn', () => {
+  const f = make();
+  f.apply(stateAt('rumah', 0.8));
+  for (let t = 10; t < 150; t += 10) {
+    f.update(t);
+    const c = f.birds.reduce((a, b) => a.add(b.position), new THREE.Vector3()).divideScalar(f.birds.length);
+    const toCentre = c.clone().setY(0).negate().normalize();
+    f.birds.forEach(b => {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(b.quaternion);
+      expect(up.dot(toCentre)).toBeGreaterThan(0.05); // leaning in, toward the middle of the circle
+      expect(up.y).toBeGreaterThan(0.85); // a gentle bank, not a roll
+    });
+  }
+});
+
+test('the path wanders a little instead of tracing a perfect circle', () => {
+  const f = make();
+  f.apply(stateAt('rumah', 0.8));
+  const rs = [], ys = [];
+  for (let t = 0; t < 300; t += 3) {
+    f.update(t);
+    const c = f.birds[0].position;
+    rs.push(Math.hypot(c.x, c.z)); ys.push(c.y);
+  }
+  const spread = a => Math.max(...a) - Math.min(...a);
+  expect(spread(rs)).toBeGreaterThan(2.5);
+  expect(spread(ys)).toBeGreaterThan(0.8);
 });
