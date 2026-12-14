@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, MeshStandardMaterial, MeshBasicMaterial, Mesh, BoxGeometry,
+  BufferGeometry, Color, DoubleSide, Euler, Float32BufferAttribute, Group, MeshStandardMaterial, MeshBasicMaterial, Mesh, BoxGeometry,
   Skeleton, SkinnedMesh, Uint16BufferAttribute, Bone, Quaternion, Vector3,
 } from 'three';
 import { wakeOf, restPose } from '../core/wyvernRest.js';
@@ -122,8 +122,8 @@ export function buildWyvern(g) {
     [T / 2 - 0.35, 0.62 * B, 0.74 * B, -0.08], // dada dalam (otot terbang)
     [T / 2 + 0.15, 0.52 * B, 0.58 * B, 0.03], // bahu
     [zChest + 0.1, 0.34, 0.38, 0.06],
-    [zChest + g.neck * 0.5, 0.21, 0.24, 0.05],
-    [zHead - 0.08, 0.2, 0.22, 0.06],
+    [zChest + g.neck * 0.5, 0.25, 0.28, 0.05],
+    [zHead - 0.08, 0.23, 0.25, 0.06],
     [zHead + 0.2, 0.3, 0.27, 0.08], // tengkorak
     [zHead + 0.45, 0.24, 0.22, 0.09], // alis
     [zHead + g.head * 0.75, 0.15, 0.12, 0.04], // moncong panjang
@@ -135,6 +135,15 @@ export function buildWyvern(g) {
     const [z0, w0, h0, y0] = keys[k], [z1, w1, h1, y1] = keys[k + 1];
     const u = sm((z - z0) / (z1 - z0));
     return [w0 + (w1 - w0) * u, h0 + (h1 - h0) * u, y0 + (y1 - y0) * u];
+  };
+
+  // ruas: alur melingkar di ekor (sisik cincin) & lempeng melintang di bawah leher-perut, seperti naga sungguhan
+  const RING = 0.22;
+  const groove = (z, up) => {
+    const g0 = Math.abs(Math.cos((Math.PI * z) / RING)) ** 8;
+    if (z < zHip - 0.15) return g0 * (1 - sm((up - 0.55) / 0.3)); // ekor: sekeliling kecuali punggung (tempat sirip)
+    if (z < zHead - 0.1) return g0 * sm((-up - 0.2) / 0.35); // perut & leher: hanya sisi bawah
+    return 0;
   };
 
   const hide = new GlowMesher();
@@ -153,7 +162,7 @@ export function buildWyvern(g) {
       // celah sisik: pita tipis di sisi badan yang memancarkan bara dari dalam
       const seam = Math.floor(z / 0.1) % 6 === 0 && up > -0.45 && up < 0.35 && z > zTail * 0.8 && z < zChest + 0.3;
       if (seam) c.multiplyScalar(0.92); // celah sisik: garis sedikit lebih gelap
-      if (up < -0.6 && Math.floor(z / 0.2) % 2) c.multiplyScalar(1.07); // sisik perut melintang
+      if (groove(z, up) > 0.5) c.multiplyScalar(0.8); // celah antar-ruas
     }
     if (up > 0.92) c.multiplyScalar(0.85); // garis punggung
     return lit(jitter(c), glow);
@@ -162,7 +171,7 @@ export function buildWyvern(g) {
   // ---- badan: satu kulit dari ujung ekor sampai moncong
   const SIDES = 16;
   const zs = [];
-  for (let z = zTail; z < zNose; z += 0.09) zs.push(z);
+  for (let z = zTail; z < zNose; z += z < zHip ? 0.055 : 0.085) zs.push(z);
   zs.push(zNose);
   tube(hide, zs.length, SIDES, [0, 1, 0],
     i => {
@@ -175,7 +184,8 @@ export function buildWyvern(g) {
           if (up > 0) y += h * 0.12 * Math.pow(up, 8); else y *= 0.9;
           const shoulder = Math.exp(-(((z - (T / 2)) / 0.4) ** 2)), haunch = Math.exp(-(((z - (zHip + 0.15)) / 0.45) ** 2));
           if (up > 0.15 && up < 0.95) x *= 1 + 0.12 * (shoulder + haunch);
-          return [x, y];
+          const k = 1 - 0.11 * groove(z, up);
+          return [x * k, y * k];
         },
       };
     },
@@ -409,6 +419,16 @@ export function buildWyvern(g) {
       spike(base, add(base, mul(nrm([s * 0.75, -0.15, -1]), 0.16 + 0.04 * k)), 0.045, z > zHead + 0.2 ? solo(idx(jaw)) : wh, k, k > 2);
       feats.cheek++;
     }
+    // mahkota: kipas duri menyapu ke belakang di sekeliling tengkorak, di antara dua tanduk
+    for (let k = 0; k < 4; k++) {
+      const a = 0.35 + k * 0.38; // dari atas ke samping
+      const z0 = zHead + 0.02 - k * 0.03;
+      const [w, h, yc] = profile(z0);
+      const base = [s * w * 0.85 * Math.sin(a), yc + h * 0.9 * Math.cos(a), z0];
+      const L = 0.5 - k * 0.07;
+      spike(base, add(base, [s * Math.sin(a) * L * 0.45, Math.cos(a) * L * 0.35, -L]), 0.05, wh, k, false);
+      feats.crown = (feats.crown ?? 0) + 1;
+    }
     for (let k = 0; k < 3; k++) {
       const z = zHead + 0.5 - k * 0.1;
       const [w, h, yc] = profile(z);
@@ -425,23 +445,56 @@ export function buildWyvern(g) {
     }
   }
 
-  // ---- dua baris duri punggung dari pangkal leher sampai ujung ekor, mengecil ke ekor; kipas duri di ujung ekor
-  const spines = { rows: 2, count: 0 };
-  const zA = zChest + g.neck * 0.15, zB = zTail + 0.35;
-  const NS = 34;
+  // ---- jengger: satu baris sirip pipih bersudut dari pangkal leher sampai ujung ekor — pangkal lebar,
+  // ujung runcing melengkung ke belakang (seperti sirip hiu), terbesar di bahu & pinggul, mengecil ke ekor.
+  // Ditambah duri kecil berpasangan di kedua sisi ekor bagian belakang.
+  /** Muka segitiga dengan normal searah `out` (bahan tidak dua sisi, jadi urutan titik penting). */
+  const face = (a, b, c, out, col) => {
+    const n = cross(sub(b.p, a.p), sub(c.p, a.p));
+    if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) hide.tri(a, c, b, col); else hide.tri(a, b, c, col);
+  };
+  const blade = (z, H, L, k) => {
+    const [, h, yc] = profile(z);
+    const y0 = yc + h * 1.02, t = Math.min(0.06, L * 0.2);
+    const wz = axialW(z), wt = axialW(z - L * 0.5 - H * 0.6);
+    const ring = (u, sc, dz) => {
+      const yy = y0 + H * u, zz = z - (H * 0.62 + L * 0.2) * u ** 1.6 + dz;
+      return [[0, yy, zz + L * 0.5 * sc], [t * sc, yy, zz], [0, yy, zz - L * 0.5 * sc], [-t * sc, yy, zz]];
+    };
+    const lo = ring(0, 1, 0), mid = ring(0.55, 0.5, -0.02 * H);
+    const tip = [0, y0 + H, z - H * 0.62 - L * 0.2];
+    const W = (p, u) => V(p, blend(wz, wt, u));
+    const base = jitter(pal.back.clone().lerp(pal.ember, 0.3 + 0.12 * (k % 2)), 0.06);
+    const glowC = lit(pal.ember.clone().multiplyScalar(0.92), 1);
+    for (let j = 0; j < 4; j++) {
+      const a = lo[j], b = lo[(j + 1) % 4], c = mid[(j + 1) % 4], d = mid[j];
+      const out = nrm(sub(add(a, c), [0, 2 * y0 + H * 0.55, 2 * z]));
+      face(W(a, 0), W(b, 0), W(c, 0.55), out, base);
+      face(W(a, 0), W(c, 0.55), W(d, 0.55), out, base);
+      face(W(d, 0.55), W(c, 0.55), W(tip, 1), nrm(sub(add(d, c), [0, 2 * y0 + 1.4 * H, 2 * z])), glowC);
+    }
+  };
+  const spines = { rows: 1, count: 0 };
+  const zA = zChest + g.neck * 0.12, zB = zTail + 0.3;
+  const NS = 44;
   for (let k = 0; k < NS; k++) {
     const f = k / (NS - 1);
     const z = zA + (zB - zA) * f;
-    const [w, h, yc] = profile(z);
-    const bump = 1 + 0.35 * Math.exp(-(((z - T / 2) / 0.9) ** 2)) + 0.25 * Math.exp(-(((z - zHip) / 1) ** 2));
-    const H = (0.35 - 0.29 * f) * bump;
+    const bump = 1 + 0.3 * Math.exp(-(((z - T / 2) / 0.9) ** 2)) + 0.25 * Math.exp(-(((z - zHip) / 1) ** 2));
+    const H = (0.4 - 0.27 * f) * bump * (0.9 + 0.1 * (k % 2));
+    const L = (zA - zB) / NS * 1.15;
     if (k === 0) feats.firstSpine = H;
     if (k === NS - 1) feats.lastSpine = H;
+    blade(z, H, L, k);
+    spines.count++;
+  }
+  for (let k = 0; k < 12; k++) {
+    const z = zHip - g.tail * (0.45 + k * 0.04);
+    const [w, h, yc] = profile(z);
     const wz = axialW(z);
     for (const s of [1, -1]) {
-      const base = [s * Math.max(0.02, w * 0.22), yc + h * 0.96, z];
-      spike(base, add(base, [s * H * 0.18, H, -H * 0.7]), Math.max(0.025, 0.07 * (1 - f * 0.7)), wz, k);
-      spines.count++;
+      const base = [s * w * 0.9, yc + h * 0.1, z];
+      spike(base, add(base, [s * (0.1 + 0.08 * (1 - k / 12)), 0.02, -0.12]), 0.025, wz, k);
     }
   }
   // lempeng sisik besar di bahu & pinggul
@@ -465,7 +518,7 @@ export function buildWyvern(g) {
     }
   }
 
-  return { bones, hide, membrane, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, spines, feats, zHead, zHip, T, rest: world };
+  return { bones, hide, membrane, profile, root, spine1, spine2, neck, head, jaw, eyes, lumbar, pelvis, tail, legs, wings, spines, feats, zHead, zHip, T, rest: world };
 }
 
 /** Bahan dengan cahaya bara per titik: emisif dikali atribut `glow`; selaput: sisi bawah lebih terang; salju di bidang yang menghadap ke atas. */
@@ -495,13 +548,23 @@ export const REST = {
   stand: 1.92, lie: 0.88, // tinggi badan di atas tempat hinggap
   // sayap terlipat: siku di atas sisi badan, pergelangan bertumpu di tanah di samping dada,
   // jari-jari terlipat ke belakang-atas menyusuri sisi badan
-  wingLie: { elbow: [1.05, 1.2, 0.6], wrist: [1.25, -0.85, 2.0], fingers: [[-0.12, 0.5, -1], [-0.04, 0.36, -1], [0.05, 0.2, -1]] },
+  // jari menyusur miring ke belakang-atas lalu rebah di punggung → selaput menyelimuti sisi badan seperti jubah
+  // siku rendah di atas bahu, pergelangan bertumpu di tanah samping dada, jari menyusur naik-mundur ke punggung
+  wingLie: { elbow: [0.62, 0.95, 0.25], wrist: [1.0, -0.42, 1.55], fingers: [[-0.22, 0.42, -0.88], [-0.14, 0.34, -0.93], [-0.06, 0.26, -0.96]] },
   wingStand: { elbow: [1.0, 0.95, 0.75], wrist: [1.3, -1.82, 2.05], fingers: [[-0.1, 0.62, -1], [-0.03, 0.48, -1], [0.05, 0.32, -1]] },
   // kaki belakang terlipat di bawah badan saat berbaring
   legLie: (zHip) => [[0.95, -0.45, zHip + 0.6], [1.0, -0.8, zHip - 0.2], [1.0, -0.74, zHip + 0.42], [1.0, -0.7, zHip + 0.78]], // cakar di atas tanah, tidak menembus
 };
 
 const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+/**
+ * Meringkuk saat tidur (seperti kucing/naga tidur): dada & pinggul menekuk ke sisi +x, leher melingkar
+ * ke belakang sehingga kepala rebah di samping dada, ekor melingkari badan ke arah yang sama. Total
+ * putaran (radian) dibagi ke ruas-ruasnya; angguk tiap ruas dicari sekali supaya rebah di tanah.
+ */
+export const CURL = { chest: 0.12, hips: -0.55, neck: 2.5, tail: -3.7, headYaw: 0.4, headRoll: 0.32 };
 
 // ---- pose terbang
 export const FLY = {
@@ -570,7 +633,8 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     return out;
   };
   const mir = (a, s) => [a[0] * s, a[1], a[2]];
-  const wingSet = (cfg) => d.wings.flatMap(w => {
+  /** `bend`: jari ikut belokan pinggul yang meringkuk, supaya tetap rebah di atas badan, bukan mencuat. */
+  const wingSet = (cfg, bend = 0) => d.wings.flatMap(w => {
     const s = w.s;
     const sh = vv(W.get(w.shoulder)), E = vv(mir(cfg.elbow, s)), Wr = vv(mir(cfg.wrist, s));
     const base = aim([
@@ -584,7 +648,8 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     const wristLocal = { bone: w.wrist, q: new Quaternion() };
     const fingers = w.fingers.map((fb, f) => {
       const child = fb[1];
-      const qw = new Quaternion().setFromUnitVectors(restDir(fb[0], child), vv(mir(cfg.fingers[f], s)).normalize());
+      const to = vv(mir(cfg.fingers[f], s)).applyAxisAngle(new Vector3(0, 1, 0), bend).normalize();
+      const qw = new Quaternion().setFromUnitVectors(restDir(fb[0], child), to);
       return { bone: fb[0], q: wristQ.clone().invert().multiply(qw) };
     });
     return [...base, wristLocal, ...fingers];
@@ -596,10 +661,76 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     const bonesSeq = [[L.hip, L.knee], [L.knee, L.ankle], [L.ankle, L.foot], [L.foot, L.toe]];
     return aim(bonesSeq.map(([bone, child], k) => ({ bone, child, to: seq[k + 1].clone().sub(seq[k]) })));
   });
-  const WING_LIE = wingSet(P.wingLie), WING_STAND = wingSet(P.wingStand);
+  const WING_LIE = wingSet(P.wingLie, CURL.hips * 0.7), WING_STAND = wingSet(P.wingStand);
   const LEG_LIE = legSet(P.legLie);
   const LEG_TUCK = legSet(FLY.legTuck); // terbang: kaki terlipat ke belakang di bawah ekor
   const ID = new Quaternion();
+
+  // ---- pose tidur meringkuk. Jalur leher & ekor dibangun di ruang badan: arah tiap ruas = belokan kumulatif
+  // (yaw) + sudut naik-turun yang membawa sambungannya turun bertahap ke tanah. Rotasi dunia tiap ruas
+  // disusun yaw-lalu-angguk (tanpa puntiran), lalu dijadikan lokal terhadap induknya. Kepala dimiringkan dan
+  // dianggukkan sampai titik terendahnya (tanduk, duri pipi atau dagu) tepat bertumpu di tanah.
+  const SLEEP = (() => {
+    const ground = -P.lie;
+    const keep = d.bones.map(b => b.quaternion.clone());
+    d.bones.forEach(b => b.quaternion.identity());
+    d.spine2.rotation.set(0, CURL.chest, 0);
+    d.lumbar.rotation.set(0, CURL.hips, 0);
+    mesh.updateMatrixWorld(true);
+    const meshInv = mesh.getWorldQuaternion(new Quaternion()).invert();
+    const relQ = b => meshInv.clone().multiply(b.getWorldQuaternion(new Quaternion()));
+    const relP = b => mesh.worldToLocal(b.getWorldPosition(new Vector3()));
+    const above = z => { const [, h, yc] = d.profile(z); return 0.9 * h - yc + 0.015; }; // tinggi sumbu di atas tanah
+    const e = new Euler(0, 0, 0, 'YXZ');
+    /** Rotasi dunia ruas yang beristirahat searah ±z, dibelokkan ke `yaw` lalu naik `elev` radian. */
+    const worldQ = (sgn, yaw, elev) => new Quaternion().setFromEuler(e.set(sgn > 0 ? -elev : elev, yaw, 0));
+    // kepala miring: titik-titik kulit kepala & rahang (relatif terhadap tulang kepala) untuk mencari titik terendah
+    const hz = W.get(d.head)[2];
+    const hi = new Set([d.bones.indexOf(d.head), d.bones.indexOf(d.jaw), ...d.eyes.map(x => d.bones.indexOf(x))]);
+    const headPts = [];
+    for (let i = 0; i < d.hide.si.length / 4; i += 2) {
+      if (!hi.has(d.hide.si[i * 4]) || d.hide.sw[i * 4] < 0.6) continue;
+      headPts.push(new Vector3(d.hide.pos[i * 3], d.hide.pos[i * 3 + 1], d.hide.pos[i * 3 + 2] - hz));
+    }
+    const lowest = (pos, q) => Math.min(...headPts.map(v => v.clone().applyQuaternion(q).add(pos).y));
+    const headDrop = pos => pos.y - lowest(pos, worldQ(1, CURL.headYaw, 0).multiply(new Quaternion().setFromEuler(new Euler(0, 0, CURL.headRoll))));
+
+    const chain = (list, total, weight, endZ, reach, liftAt = () => 0) => {
+      const sgn = Math.sign(W.get(list[1])[2] - W.get(list[0])[2]);
+      const ws = list.map((_, k) => weight(k / (list.length - 1)));
+      const sum = ws.reduce((x, y) => x + y);
+      let pq = relQ(list[0].parent), p = relP(list[0]);
+      const v0 = new Vector3(0, 0, sgn).applyQuaternion(pq);
+      let yaw = Math.atan2(v0.x, v0.z) - (sgn > 0 ? 0 : Math.PI);
+      const out = [];
+      list.forEach((b, k) => {
+        const child = list[k + 1];
+        const L = Math.abs((child ? W.get(child)[2] : endZ) - W.get(b)[2]);
+        yaw += (total * ws[k]) / sum;
+        const rest = above(child ? W.get(child)[2] : endZ), f = (k + 1) / list.length;
+        const goal = ground + Math.max(rest + (P.lie - rest) * (1 - sm(f / reach)), liftAt(k));
+        const elev = Math.asin(clamp((goal - p.y) / L, -0.85, 0.85));
+        const q = worldQ(sgn, yaw, elev);
+        out.push(pq.clone().invert().multiply(q));
+        p = p.clone().add(new Vector3(0, 0, sgn * L).applyQuaternion(q));
+        pq = q;
+      });
+      return { local: out, endQ: pq, endP: p, yaw };
+    };
+    const n = d.neck.length;
+    const drop = headDrop(new Vector3()) + 0.02;
+    const neck = chain(d.neck, CURL.neck, f => 0.45 + Math.sin(Math.PI * f), d.zHead, 0.6, k => drop * sm((k - (n - 6)) / 5));
+    // kepala: belok & miring tetap, angguk dicari (bagi dua) sampai titik terendahnya di tanah
+    const roll = new Quaternion().setFromEuler(new Euler(0, 0, CURL.headRoll));
+    const headQ = x => new Quaternion().setFromEuler(e.set(x, neck.yaw + CURL.headYaw, 0)).multiply(roll);
+    let lo = -0.9, hi2 = 0.9;
+    for (let i = 0; i < 24; i++) { const m = (lo + hi2) / 2; if (lowest(neck.endP, headQ(m)) > ground + 0.01) lo = m; else hi2 = m; }
+    const head = neck.endQ.clone().invert().multiply(headQ(lo));
+    const tail = chain(d.tail, CURL.tail, f => 0.8 + 0.5 * f, d.zHip - genome.tail, 0.4);
+    d.bones.forEach((b, i) => b.quaternion.copy(keep[i]));
+    return { neck: neck.local, head, tail: tail.local };
+  })();
+  const eAwake = new Euler(), qAwake = new Quaternion(), qWave = new Quaternion(), UP = new Vector3(0, 1, 0);
 
   function applyRest(t) {
     const pose = restPose(wake, reducedMotion ? 0 : t);
@@ -609,20 +740,26 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     group.position.y += (mix(P.stand, P.lie, lie) + pose.breathe * 0.6) * genome.scale;
     d.root.rotation.x = -0.1 * (1 - lie);
     d.spine1.rotation.x = -pose.breathe;
-    // leher: tidur → turun & melingkar ke samping, kepala di tanah dekat lengan; bangun → huruf S, kepala tegak
-    const n = d.neck.length;
+    // badan menekuk saat meringkuk, lurus saat bangun
+    d.spine2.rotation.set(0, CURL.chest * lie, 0);
+    d.lumbar.rotation.set(0, CURL.hips * lie, 0);
+    // leher: tidur → melingkar ke belakang, kepala rebah di samping dada; bangun → huruf S, kepala tegak
+    const n = d.neck.length, lift = pose.neckLift;
     d.neck.forEach((b, k) => {
       const f = k / (n - 1);
-      const sleepX = 0.02 + 0.025 * f, sleepY = 0.1;
       const awakeX = f < 0.5 ? -0.13 : 0.1;
-      b.rotation.set(mix(sleepX, awakeX, pose.neckLift), mix(sleepY, pose.headYaw / n, pose.neckLift), 0);
+      qAwake.setFromEuler(eAwake.set(awakeX, pose.headYaw / n, 0));
+      b.quaternion.slerpQuaternions(SLEEP.neck[k], qAwake, lift);
     });
-    d.head.rotation.set(mix(0.0, -0.05, pose.neckLift), pose.headYaw * 0.35, mix(0.35, 0, pose.neckLift));
+    qAwake.setFromEuler(eAwake.set(-0.05, pose.headYaw * 0.35, 0));
+    d.head.quaternion.slerpQuaternions(SLEEP.head, qAwake, lift);
     d.jaw.rotation.x = 0;
-    // ekor: melingkar ke sisi yang sama saat tidur, bergoyang seperti gelombang
+    // ekor: melingkari badan saat tidur, bergoyang seperti gelombang
     d.tail.forEach((b, k) => {
       const f = k / (d.tail.length - 1);
-      b.rotation.set(mix(0.0, 0.02, 1 - lie) - 0.01, mix(0.1, 0.015, 1 - lie) + pose.tailWave(k) * (0.3 + 0.7 * f), 0);
+      qAwake.setFromEuler(eAwake.set(0.01, 0.015, 0));
+      b.quaternion.slerpQuaternions(SLEEP.tail[k], qAwake, 1 - lie);
+      b.quaternion.multiply(qWave.setFromAxisAngle(UP, pose.tailWave(k) * (0.3 + 0.7 * f)));
     });
     // kaki: terlipat saat berbaring, lurus saat berdiri
     LEG_LIE.forEach(({ bone, q }) => bone.quaternion.slerpQuaternions(ID, q, lie));
@@ -674,6 +811,8 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
     group.rotation.set(-s.pitch, s.heading, -s.bank, 'YXZ');
     d.root.rotation.set(0, 0, 0);
     d.spine1.rotation.set(0, 0, 0);
+    d.spine2.rotation.set(0, 0, 0);
+    d.lumbar.rotation.set(0, 0, 0);
     // kepak: turun cepat, naik lambat dengan pergelangan terlipat (seperti anak naga); meluncur = diam
     const f = Math.max(0, Math.min(1, s.flap));
     phase += dt * (0.75 + 0.55 * f);
@@ -754,7 +893,7 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
   }
 
   return {
-    group, mesh, genome, d, bones: d.bones, pick, snow, materials: [hideMat, memMat],
+    group, mesh, genome, d, bones: d.bones, pick, snow, materials: [hideMat, memMat], sleepPose: SLEEP,
     /** Pose terbang (mode 'fly'): `s` = { position, heading, pitch, bank, flap }. */
     pose(s, dt, t) { void t; applyFly(s, dt); },
     takeoffPose,

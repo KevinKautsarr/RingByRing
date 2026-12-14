@@ -62,9 +62,9 @@ test('coloured like the hatchling (owner asked): green above, magenta spine tips
   expect(mr).toBeGreaterThan(mg); expect(mb).toBeGreaterThan(mg); // mauve membrane
 });
 
-test('two rows of back spines run from the neck to the tail tip, shrinking toward the tail', () => {
-  expect(d.spines.rows).toBe(2);
-  expect(d.spines.count).toBeGreaterThanOrEqual(2 * 30);
+test('a crest of blade spines runs from the neck to the tail tip, shrinking toward the tail', () => {
+  expect(d.spines.rows).toBe(1);
+  expect(d.spines.count).toBeGreaterThanOrEqual(40);
   expect(d.feats.firstSpine).toBeGreaterThan(d.feats.lastSpine * 2);
 });
 
@@ -270,4 +270,15 @@ test('in a turn both legs trail like the tail: they swing the same way, the feet
   for (let t = 3; t < 5; t += 1 / 60) w.pose(s, 1 / 60, t);
   w.group.updateMatrixWorld(true);
   w.d.legs.forEach((L, i) => expect(local(L.toe).distanceTo(straight[i].toe)).toBeLessThan(0.02));
+});
+
+test('asleep it curls up: head and tail both come round to the same side of the body', () => {
+  const w = createWyvern(new THREE.Group(), { perch: new THREE.Vector3(), facing: 0 });
+  w.update(0.05, 0);
+  w.group.updateMatrixWorld(true);
+  const at = n => w.mesh.worldToLocal(w.mesh.skeleton.getBoneByName(n).getWorldPosition(new THREE.Vector3()));
+  const head = at('head'), tip = at('tail27'), base = at('tail0');
+  expect(head.x).toBeGreaterThan(0.8);           // neck curled to the side, head beside the chest
+  expect(tip.x).toBeGreaterThan(1.5);            // tail wrapped round the same side…
+  expect(tip.z).toBeGreaterThan(base.z + 0.5);   // …and coming back forward
 });
