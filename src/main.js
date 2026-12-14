@@ -350,9 +350,9 @@ async function setup3d(assets, signal) {
   island.add(assets.terrain, assets.environment, assets.seed, assets.sprout, assets.tree);
   stage.scene.add(island);
 
-  const sky = createSky(stage.scene);
+  const sky = createSky(stage.scene, { mobile: motion.mobile, reducedMotion: motion.reducedMotion });
   controllers.push(sky);
-  animated.push({ update: () => sky.follow(stage.camera) });
+  animated.push({ update: (_dt, t) => { sky.update(t); sky.follow(stage.camera); } });
 
   const tree = createTreeController(assets);
   controllers.push(tree);

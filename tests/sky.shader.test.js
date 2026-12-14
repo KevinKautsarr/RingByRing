@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { createSky } from '../src/scene/sky.js';
+import { stateAt } from './helpers.js';
+
+const uniformsOf = sky => sky.dome.material.uniforms;
+
+test('the dome paints what the scene state says', () => {
+  const sky = createSky(new THREE.Group());
+  const st = stateAt('panas', 0.5);
+  sky.apply(st);
+  const u = uniformsOf(sky);
+  expect(u.cloudCover.value).toBe(st.sky.clouds.cover);
+  expect(u.cloudStretch.value).toBe(st.sky.clouds.stretch);
+  expect('#' + u.stops.value[3].getHexString()).toBe(st.sky.stops[3][0].toLowerCase());
+  expect('#' + u.stops.value[0].getHexString()).toBe(st.sky.stops[0][0].toLowerCase());
+  expect(u.stopH.value).toEqual(st.sky.stops.map(s => s[1]));
+  expect(u.rays.value).toBe(st.sky.rays);
+  expect('#' + u.cloudLit.value.getHexString()).toBe(st.sky.clouds.lit.toLowerCase());
+});
+
+test('clouds drift with the wind, and stand still for reduced motion', () => {
+  const moving = createSky(new THREE.Group());
+  moving.apply(stateAt('gugur', 0.5));
+  moving.update(0);
+  const a = uniformsOf(moving).drift.value.clone();
+  for (let t = 0; t <= 10; t += 1 / 60) moving.update(t); // frame by frame (a long jump is capped on purpose)
+  expect(uniformsOf(moving).drift.value.distanceTo(a)).toBeGreaterThan(0.01);
+
+  const still = createSky(new THREE.Group(), { reducedMotion: true });
+  still.apply(stateAt('gugur', 0.5));
+  still.update(0);
+  const b = uniformsOf(still).drift.value.clone();
+  for (let t = 0; t <= 10; t += 1 / 60) still.update(t);
+  expect(uniformsOf(still).drift.value.distanceTo(b)).toBe(0);
+});
+
+test('phones get a lighter sky shader', () => {
+  expect(createSky(new THREE.Group(), { mobile: true }).dome.material.defines.OCTAVES).toBe(3);
+  expect(createSky(new THREE.Group()).dome.material.defines.OCTAVES).toBe(4);
+});
+
+test('the dome follows the camera anywhere, so the horizon never shows a seam while riding', () => {
+  const sky = createSky(new THREE.Group());
+  sky.apply(stateAt('rumah', 0.5));
+  const cam = { position: new THREE.Vector3(120, 40, -90) };
+  sky.follow(cam);
+  expect(sky.dome.position.distanceTo(cam.position)).toBe(0);
+});
+
+test('a crescent moon only on the starry night chapters, a storm break only in the storm', () => {
+  const sky = createSky(new THREE.Group());
+  sky.apply(stateAt('intro', 0.5));
+  expect(uniformsOf(sky).moonSize.value).toBeGreaterThan(0);
+  expect(uniformsOf(sky).milky.value).toBeGreaterThan(0);
+  sky.apply(stateAt('panas', 0.5));
+  expect(uniformsOf(sky).moonSize.value).toBe(0);
+  expect(uniformsOf(sky).stormGap.value).toBe(0);
+  sky.apply(stateAt('tumbang', 0.5));
+  expect(uniformsOf(sky).stormGap.value).toBeGreaterThan(0);
+  // directions are unit vectors
+  expect(uniformsOf(sky).moonDir.value.length()).toBeCloseTo(1, 5);
+  expect(uniformsOf(sky).stormDir.value.length()).toBeCloseTo(1, 5);
+});
+
+test('coming back to a hidden tab does not make the clouds jump', () => {
+  const sky = createSky(new THREE.Group());
+  sky.apply(stateAt('gugur', 0.5));
+  sky.update(0);
+  const a = uniformsOf(sky).drift.value.clone();
+  sky.update(600); // ten minutes in the background
+  expect(uniformsOf(sky).drift.value.distanceTo(a)).toBeLessThan(0.01);
+});

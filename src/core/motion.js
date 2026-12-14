@@ -2,6 +2,7 @@
 export function getMotionConfig({ reducedMotion, isTouch, width }) {
   const mobile = width < 768;
   return {
+    mobile,
     reducedMotion: Boolean(reducedMotion),
     scrub: reducedMotion ? false : 1,
     particles: !reducedMotion,
