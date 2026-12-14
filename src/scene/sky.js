@@ -8,6 +8,7 @@ import { hash01 } from '../core/easing.js';
 
 const DOME_R = 70;
 const BODY_DIST = 55;
+const UP = new Vector3(0, 1, 0);
 
 function glowTexture() {
   if (typeof document === 'undefined') return null;
@@ -65,6 +66,7 @@ export function createSky(scene, { mobile = false, reducedMotion = false } = {})
     rays: { value: 0 },
     milky: { value: 0 },
     moonDir: { value: new Vector3(0, 1, 0) },
+    moonBite: { value: new Vector3(0, 1, 0) },
     moonSize: { value: 0 },
     stormDir: { value: new Vector3(0, 1, 0) },
     stormGap: { value: 0 },
@@ -101,6 +103,7 @@ uniform vec3 cloudRim;
 uniform float rays;
 uniform float milky;
 uniform vec3 moonDir;
+uniform vec3 moonBite;
 uniform float moonSize;
 uniform vec3 stormDir;
 uniform float stormGap;
@@ -162,7 +165,7 @@ void main() {
   if (rays > 0.001) {
     vec3 t1 = normalize(cross(sd, vec3(0.0, 1.0, 0.0)) + 1e-4);
     vec3 t2 = cross(t1, sd);
-    float ang = atan(dot(dir, t2), dot(dir, t1));
+    float ang = atan(dot(dir, t2), dot(dir, t1) + 1e-6); // +1e-6: sudut vektor nol tak terdefinisi tepat di pusat matahari
     vec2 ring = vec2(cos(ang), sin(ang));
     float streak = tnoise(ring * 9.0 + 40.0).r * tnoise(ring * 23.0 + 80.0).g;
     float fall = pow(sunD, 5.0);
@@ -209,7 +212,7 @@ void main() {
     vec3 md = normalize(moonDir);
     float r = 0.035 * moonSize;
     float d0 = sqrt(max(0.0, 2.0 * (1.0 - dot(dir, md))));   // sudut kecil tanpa acos
-    vec3 off = normalize(md + normalize(cross(md, vec3(0.0, 1.0, 0.0))) * 0.03 + vec3(0.0, 0.012, 0.0));
+    vec3 off = moonBite; // pusat cakram penggigit (dihitung di JS, aman di arah mana pun)
     float d1 = sqrt(max(0.0, 2.0 * (1.0 - dot(dir, off))));
     float disk = 1.0 - smoothstep(r * 0.85, r, d0);
     float bite = 1.0 - smoothstep(r * 0.85, r, d1);
@@ -254,6 +257,7 @@ void main() {
   scene.add(stars);
 
   let wind = 0, lastT = null;
+  const bodyDir = new Vector3(), side = new Vector3();
   return {
     dome,
     apply(state) {
@@ -270,16 +274,21 @@ void main() {
       uniforms.rays.value = sky.rays;
       uniforms.milky.value = sky.milky;
       uniforms.moonSize.value = sky.moon.size;
-      uniforms.moonDir.value.copy(sunDirection(sky.moon.elev, sky.moon.azim));
+      sunDirection(sky.moon.elev, sky.moon.azim, uniforms.moonDir.value);
+      // bulan sabit = cakram dikurangi cakram yang sedikit digeser ke samping & ke atas
+      const md = uniforms.moonDir.value;
+      side.crossVectors(md, UP);
+      if (side.lengthSq() < 1e-8) side.set(1, 0, 0); // bulan tepat di puncak langit
+      uniforms.moonBite.value.copy(md).addScaledVector(side.normalize(), 0.03).addScaledVector(UP, 0.012).normalize();
       uniforms.stormGap.value = sky.storm.gap;
-      uniforms.stormDir.value.copy(sunDirection(sky.storm.elev, sky.storm.azim));
+      sunDirection(sky.storm.elev, sky.storm.azim, uniforms.stormDir.value);
       wind = a.wind;
-      uniforms.sunDir.value.copy(sunDirection(a.sunElev, a.sunAzim));
+      sunDirection(a.sunElev, a.sunAzim, uniforms.sunDir.value);
       uniforms.sunColor.value.set(a.sunColor);
       // malam berbulan sabit: cahaya tetap dari arah matahari (pencahayaan tak berubah), tapi bolanya disembunyikan
       const sunShown = (1 - sunMoonMix) * Math.max(0, 1 - sky.moon.size);
       uniforms.sunGlow.value = sunShown * Math.min(1, 0.3 + a.sunIntensity * 0.6);
-      const dir = sunDirection(a.sunElev, a.sunAzim).multiplyScalar(BODY_DIST);
+      const dir = bodyDir.copy(uniforms.sunDir.value).multiplyScalar(BODY_DIST);
       sun.position.copy(dir);
       moon.position.copy(dir);
       sun.material.color.set(a.sunColor);

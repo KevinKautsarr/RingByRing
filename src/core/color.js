@@ -17,13 +17,16 @@ export function lerpHex(a, b, t) {
   return rgbToHex(ca.map((v, i) => v + (cb[i] - v) * k));
 }
 
-/** Baur dua nilai bersarang: warna hex → lerpHex, angka → lerp, array/objek → rekursif. */
+/** Baur dua nilai bersarang: warna hex → lerpHex, angka → lerp, kunci `azim` → sudut terpendek, array/objek → rekursif. */
 export function lerpDeep(a, b, t) {
   if (typeof a === 'number') return a + (b - a) * t;
   if (typeof a === 'string') return a.startsWith('#') ? lerpHex(a, b, t) : (t < 0.5 ? a : b);
   if (Array.isArray(a)) return a.map((v, k) => lerpDeep(v, b[k], t));
   const out = {};
-  for (const key of Object.keys(a)) out[key] = lerpDeep(a[key], b[key], t);
+  for (const key of Object.keys(a)) {
+    // azimut = sudut kompas: baur lewat jalur terpendek (350° → 10° melewati 0°, bukan 180°)
+    out[key] = key === 'azim' ? a[key] + ((((b[key] - a[key]) % 360) + 540) % 360 - 180) * t : lerpDeep(a[key], b[key], t);
+  }
   return out;
 }
 

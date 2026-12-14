@@ -99,3 +99,43 @@ test('every pow() in the sky shader has a base that can never be negative (undef
   expect(bases.length).toBeGreaterThan(0);
   for (const b of bases) expect(['sunD'], `pow(${b}, …)`).toContain(b); // sunD = max(dot, 0)
 });
+
+test('sun direction can be written into an existing vector (no new vector every frame)', async () => {
+  const { sunDirection } = await import('../src/scene/stage.js');
+  const out = new THREE.Vector3(9, 9, 9);
+  expect(sunDirection(30, 90, out)).toBe(out);
+  expect(out.x).toBeCloseTo(Math.cos(Math.PI / 6), 6);
+  expect(out.y).toBeCloseTo(0.5, 6);
+  expect(out.z).toBeCloseTo(0, 6);
+  expect(sunDirection(0, 0).z).toBeCloseTo(1, 6); // without a target it still returns a fresh vector
+});
+
+test('applying the sky keeps writing into the same direction vectors', () => {
+  const sky = createSky(new THREE.Group());
+  const u = uniformsOf(sky);
+  const [moon, storm, sun] = [u.moonDir.value, u.stormDir.value, u.sunDir.value];
+  sky.apply(stateAt('intro', 0.5));
+  sky.apply(stateAt('tumbang', 0.5));
+  expect(u.moonDir.value).toBe(moon);
+  expect(u.stormDir.value).toBe(storm);
+  expect(u.sunDir.value).toBe(sun);
+});
+
+test('the crescent stays well-formed wherever the moon is tuned, even straight overhead', () => {
+  const sky = createSky(new THREE.Group());
+  for (const elev of [0, 35, 85, 90]) {
+    const st = stateAt('intro', 0.5);
+    sky.apply({ ...st, sky: { ...st.sky, moon: { ...st.sky.moon, elev } } });
+    const bite = uniformsOf(sky).moonBite.value;
+    for (const c of bite.toArray()) expect(Number.isFinite(c), `elev ${elev}`).toBe(true);
+    expect(bite.length()).toBeCloseTo(1, 5);
+    const gap = bite.angleTo(uniformsOf(sky).moonDir.value);
+    expect(gap).toBeGreaterThan(0.01);   // the bite is offset from the disc…
+    expect(gap).toBeLessThan(0.06);      // …by about the moon's radius
+  }
+});
+
+test('the sun rays never ask atan for the angle of a zero vector (sun centre)', () => {
+  const src = createSky(new THREE.Group()).dome.material.fragmentShader;
+  for (const m of src.matchAll(/atan\(([^;]+)\);/g)) expect(m[1], 'atan args').toMatch(/1e-/);
+});

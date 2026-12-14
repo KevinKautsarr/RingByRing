@@ -9,9 +9,9 @@ const DEG = Math.PI / 180;
 const SUN_DISTANCE = 20;
 
 /** Arah matahari dari elevasi & azimut (spec §13.2: azimut 0° = +Z, 90° = +X). */
-export function sunDirection(elevDeg, azimDeg) {
+export function sunDirection(elevDeg, azimDeg, target = new Vector3()) {
   const e = elevDeg * DEG, a = azimDeg * DEG;
-  return new Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
+  return target.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
 }
 
 export function createStage(canvas, motion) {
@@ -61,7 +61,7 @@ export function createStage(canvas, motion) {
     },
 
     setAtmosphere(a, shadowTint) {
-      sun.position.copy(sunDirection(a.sunElev, a.sunAzim)).multiplyScalar(SUN_DISTANCE);
+      sunDirection(a.sunElev, a.sunAzim, sun.position).multiplyScalar(SUN_DISTANCE);
       sun.color.set(a.sunColor);
       sun.intensity = a.sunIntensity * 2;
       hemiBase = 0.75 + a.hemiIntensity * 1.3;

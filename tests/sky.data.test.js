@@ -63,3 +63,10 @@ test('lerpDeep blends colours, numbers and nested objects', () => {
   expect(r.b[0]).toBe(0.5);
   expect(r.b[1].c).toBe(3);
 });
+
+test('compass angles blend the short way round (350° → 10° passes 0°, not 180°)', () => {
+  const r = lerpDeep({ moon: { azim: 350, elev: 30 } }, { moon: { azim: 10, elev: 50 } }, 0.5);
+  expect(((r.moon.azim % 360) + 360) % 360).toBeCloseTo(0, 6);
+  expect(r.moon.elev).toBe(40); // elevation is not a compass angle: plain blend
+  expect(lerpDeep({ azim: 10 }, { azim: 350 }, 0.25).azim).toBeCloseTo(5, 6);
+});
