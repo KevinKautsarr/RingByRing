@@ -76,6 +76,9 @@ const qbez = (a, m, b, u) => {
 /** Lompatan melengkung dari a ke b (t 0…1), tinggi lengkung h. */
 const leap = (a, b, t, h) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) + Math.sin(t * Math.PI) * h, z: lerp(a.z, b.z, t) });
 
+/** Loncat turun: dorongan kecil ke atas lalu jatuh dipercepat (gravitasi) ke titik b. */
+const hopDown = (a, b, t, h) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t * t) + Math.sin(t * Math.PI) * h * (1 - t), z: lerp(a.z, b.z, t) });
+
 function squirrelPosition(age, start, env, v) {
   const g = (x, z) => env.groundAt(x, z);
   const L0 = { x: start.x + 0.12, z: 0.55 };
@@ -91,24 +94,29 @@ function squirrelPosition(age, start, env, v) {
   const M = { x: (L0.x + B.x) / 2 - (dz / len) * bow, z: (L0.z + B.z) / 2 + (dx / len) * bow };
   const run = (u, a) => {
     const q = qbez(L0, M, B, smooth(u) * 0.3 + u * 0.7);
-    return { x: q.x, z: q.z, y: g(q.x, q.z) + Math.abs(Math.sin(a * 13)) * 0.055 };
+    // pantulan lari memudar di kedua ujung → menyambung mulus dengan lompatan sebelum & sesudahnya
+    return { x: q.x, z: q.z, y: g(q.x, q.z) + Math.abs(Math.sin(a * 13)) * 0.055 * smooth(u * 8) * smooth((1 - u) * 8) };
   };
   const S = { x: start.x, y: start.y, z: start.z };
   if (age < 0.45) {
-    if (age < 0.12) return { ...S, squash: 1 - 0.22 * Math.sin((age / 0.12) * Math.PI / 2) };
-    return leap(S, L0, (age - 0.12) / 0.33, 0.15);
+    if (age < 0.12) return { ...S, squash: 1 - 0.22 * Math.sin((age / 0.12) * Math.PI) }; // jongkok lalu melenting
+    return hopDown(S, L0, (age - 0.12) / 0.33, 0.06);
   }
   if (age < 1.75) return run((age - 0.45) / 1.3, age);
-  if (age < 2.1) return top === null ? { ...B } : leap(B, seat, (age - 1.75) / 0.35, 0.12);
-  if (age < 3.5) {
-    // duduk tegak di batu, menoleh ke sana-sini
-    const u = (age - 2.1) / 1.4;
-    return { ...seat, look: 0.25 + (v - 0.5) * 0.8 + 0.75 * Math.sin(u * Math.PI * 2.2), squash: 1.06 };
+  // tanpa batu: duduk di rumput sepanjang waktu lompat naik + duduk + lompat turun
+  const [s0, s1] = top === null ? [1.75, 3.85] : [2.1, 3.5];
+  if (age < s0) return leap(B, seat, (age - 1.75) / 0.35, 0.12);
+  if (age < s1) {
+    // duduk tegak di batu, menoleh ke sana-sini; menoleh & tegak naik-turun pelan di awal/akhir
+    const u = (age - s0) / (s1 - s0);
+    const w = smooth(Math.min(age - s0, s1 - age) / 0.45);
+    return { ...seat, look: 0.25 + (v - 0.5) * 0.8 + 0.75 * Math.sin(u * Math.PI * 2.2), lookW: w, sit: [s0, s1], squash: 1 + 0.06 * w };
   }
-  if (age < 3.85) return top === null ? { ...B } : leap(seat, B, (age - 3.5) / 0.35, 0.08);
+  if (age < 3.85) return leap(seat, B, (age - 3.5) / 0.35, 0.08);
   if (age < 5.15) return run(1 - (age - 3.85) / 1.3, age);
   const t = (age - 5.15) / 0.45;
-  return leap(L0, S, smooth(t), 0.2);
+  // lompat pulang ke batang kayu sambil berputar ke arah semula (sudah mendarat menghadap ke sana)
+  return { ...leap(L0, S, smooth(t), 0.2), turn: [5.15, ACTION_DUR.squirrel] };
 }
 
 function position(id, age, start, env) {
@@ -188,13 +196,36 @@ export function actionPose(id, age, start, env) {
   const D = ACTION_DUR[id];
   if (!D || age <= 0 || age >= D) return null;
   const p = position(id, age, start, env);
-  const q = position(id, Math.min(D - 1e-4, age + 0.04), start, env);
-  const dx = q.x - p.x, dz = q.z - p.z;
-  const moving = Math.hypot(dx, dz) > 1e-4;
-  const travel = moving ? Math.atan2(dx, dz) : null;
+  /** Arah gerak pada umur `a` (null bila diam di tempat). */
+  const heading = a => {
+    const p0 = position(id, Math.max(1e-4, a), start, env), p1 = position(id, Math.min(D - 1e-4, a + 0.04), start, env);
+    return Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1e-4 ? Math.atan2(p1.x - p0.x, p1.z - p0.z) : null;
+  };
+  /** Tupai: arah dihaluskan (rerata melingkar ±0,18 dtk) — belokan di sambungan lompat ↔ lari tak patah. */
+  const smoothHeading = a => {
+    const h0 = heading(a);
+    if (id !== 'squirrel' || h0 === null) return h0;
+    let sx = 0, cz = 0;
+    for (const da of [-0.18, -0.12, -0.06, 0, 0.06, 0.12, 0.18]) {
+      const h = heading(Math.min(D - 0.05, Math.max(0.01, a + da)));
+      if (h !== null) { sx += Math.sin(h); cz += Math.cos(h); }
+    }
+    return Math.atan2(sx, cz);
+  };
+  const travel = smoothHeading(age);
   // menghadap arah gerak; di awal & akhir kembali ke arah semula
-  const settle = smooth(Math.min(age, D - age) / 0.25);
-  let yaw = p.look ?? travel ?? start.yaw;
+  const settle = smooth(Math.min(age, D - age) / (id === 'squirrel' ? 0.6 : 0.25)); // tupai berbalik jauh di akhir: lebih pelan
+  let yaw = travel ?? start.yaw;
+  if (p.sit) {
+    // duduk: berputar pelan dari arah datang ke arah pergi, menoleh di antaranya — tak pernah berbalik mendadak
+    const from = smoothHeading(p.sit[0] - 0.01) ?? start.yaw, to = smoothHeading(p.sit[1] + 0.01) ?? start.yaw;
+    const base = angLerp(from, to, smooth((age - p.sit[0]) / (p.sit[1] - p.sit[0])));
+    yaw = angLerp(base, p.look, p.lookW);
+  } else if (p.turn) {
+    // berputar dengan satu arah tetap (bukan "jalan terpendek" tiap bingkai yang bisa berbalik di ±π)
+    const from = smoothHeading(p.turn[0] - 0.01) ?? start.yaw;
+    yaw = angLerp(from, start.yaw, smooth((age - p.turn[0]) / (p.turn[1] - p.turn[0])));
+  } else if (p.look !== undefined) yaw = p.look;
   if (id === 'frog' && travel === null) yaw = start.yaw;
   yaw = angLerp(start.yaw, yaw, settle);
   return {

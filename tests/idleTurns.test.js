@@ -76,3 +76,28 @@ test('the same seed gives the same story (no hidden randomness)', () => {
   expect(run(make(3), 0, 120)).toEqual(run(make(3), 0, 120));
   expect(run(make(3), 0, 120)).not.toEqual(run(make(4), 0, 120));
 });
+
+test('a brief not-ready blip (a small scroll) never lets a second animal start while one is still going', () => {
+  for (const seed of [1, 7, 2718]) {
+    const turns = make(seed);
+    let busyUntil = -1, started = -9;
+    for (let t = 0; t < 150; t += 1 / 30) {
+      const blip = t - started > 0.3 && t - started < 0.7; // the visitor scrolls a touch just after a trip starts
+      const turn = turns.update(t, !blip);
+      if (turn) {
+        expect(t, `seed ${seed}`).toBeGreaterThanOrEqual(busyUntil);
+        busyUntil = t + DUR[turn.id];
+        started = t;
+      }
+    }
+  }
+});
+
+test('a blip also keeps the rest after a visitor tap', () => {
+  const turns = make(3);
+  turns.update(0, true);
+  turns.userPoked(1, 'frog');
+  for (let t = 1; t < 1 + DUR.frog + 8 - 0.05; t += 1 / 30) {
+    expect(turns.update(t, !(t > 2 && t < 2.3))).toBeNull();
+  }
+});

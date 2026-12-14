@@ -28,7 +28,8 @@ export function createIdleTurns({ ids, durOf, seed = 1 }) {
 
   return {
     update(t, ready) {
-      if (!ready) { wasReady = false; nextAt = null; return null; }
+      // tak siap: tunda saja, jangan hapus jadwal — aksi yang sedang berjalan & jeda setelah sentuhan tetap dihormati
+      if (!ready) { wasReady = false; return null; }
       if (!wasReady) { wasReady = true; later(t + FIRST_DELAY); }
       if (t < nextAt) return null;
       const id = pick();

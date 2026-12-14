@@ -147,3 +147,31 @@ test('the woodpecker\'s loop varies but stays a loop around the stump, never off
     expect(out).toBeLessThan(1.9);
   }
 });
+
+test('the squirrel never spins round in a single frame on its trip, rock or no rock', () => {
+  for (const base of [rockEnv, env]) for (const variant of [0.1, 0.5, 0.9]) {
+    let prev = null;
+    for (let a = 0.01; a < ACTION_DUR.squirrel; a += 1 / 60) {
+      const p = actionPose('squirrel', a, SQ_START, { ...base, variant });
+      if (prev) {
+        const dy = Math.abs(Math.atan2(Math.sin(p.yaw - prev.yaw), Math.cos(p.yaw - prev.yaw)));
+        expect(dy, `age ${a.toFixed(2)}`).toBeLessThan(0.25);
+        // a pop is a sudden change of vertical speed (beyond a landing), not a fast but steady fall
+        if (prev.dy !== undefined) expect(Math.abs((p.y - prev.y) - prev.dy), `age ${a.toFixed(2)} v ${variant}`).toBeLessThan(0.03);
+        p.dy = p.y - prev.y;
+        expect(Math.abs(p.squash - prev.squash), `age ${a.toFixed(2)}`).toBeLessThan(0.12); // a quick crouch, but no pop
+      }
+      prev = p;
+    }
+  }
+});
+
+test('jumping off the log, the squirrel hops down to the grass instead of sailing up into the air', () => {
+  for (const variant of [0.1, 0.5, 0.9]) {
+    let peak = -Infinity;
+    for (let a = 0.12; a < 0.45; a += 1 / 60) peak = Math.max(peak, actionPose('squirrel', a, SQ_START, { ...rockEnv, variant }).y);
+    expect(peak).toBeLessThan(SQ_START.y + 0.06);
+    // it is already well on its way down halfway through the hop
+    expect(actionPose('squirrel', 0.12 + 0.33 * 0.5, SQ_START, { ...rockEnv, variant }).y).toBeLessThan(SQ_START.y - 0.03);
+  }
+});
