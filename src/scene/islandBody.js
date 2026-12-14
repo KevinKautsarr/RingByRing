@@ -3,7 +3,7 @@ import {
   InstancedMesh, Mesh, MeshStandardMaterial, Object3D, RepeatWrapping, ShapeUtils, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 import {
-  CUT, D2R, ISLAND_R, RIM_Y, SHELL_ROWS, STRATA, TIP, inCut, shellCenter, shellRadius, topY,
+  CUT, D2R, ISLAND_R, RIM_Y, SHELL_ROWS, STRATA, TIP, inCut, rowShade, shellCenter, shellRadius, strataTilt, topY,
 } from '../core/islandShape.js';
 import { lerpHex } from '../core/color.js';
 import { mulberry32 } from '../core/scatter.js';
@@ -64,7 +64,8 @@ function triBuilder() {
       const us = uvs ? (flip ? [uvs[0], uvs[2], uvs[1]] : uvs) : null;
       vs.forEach((v, k) => {
         pos.push(v.x, v.y, v.z);
-        uv.push(us ? us[k][0] : Math.atan2(v.z, v.x) / (2 * Math.PI) * 6, vOf(v.y));
+        const phi = Math.atan2(v.z, v.x);
+        uv.push(us ? us[k][0] : phi / (2 * Math.PI) * 6, us ? us[k][1] : vOf(v.y + strataTilt(phi)));
         col.push(ss[k], ss[k], ss[k]);
       });
     },
@@ -87,9 +88,10 @@ const RINGS = (() => {
     y: last.y + (TIP.y - last.y) * ((i + 1) / 4), kind: 'tipring',
     radius: phi => shellRadius(last, phi) * k * (1 + 0.12 * Math.sin(phi * 3 + i)),
   }));
-  const SHADE = { rim: 1, lip: 1.12, face: 0.97, under: 0.72, tipring: 0.88 };
-  return [...SHELL_ROWS.map(r => ({ y: r.y, kind: r.kind, radius: phi => shellRadius(r, phi) })), ...extra]
-    .map(r => ({ ...r, shade: SHADE[r.kind] }));
+  return [
+    ...SHELL_ROWS.map(r => ({ y: r.y, kind: r.kind, radius: phi => shellRadius(r, phi), shadeAt: phi => rowShade(r, phi) })),
+    ...extra.map(r => ({ ...r, shadeAt: () => 0.88 })),
+  ];
 })();
 // Pulau sedikit berat sebelah ke arah ujung bawahnya: radius membesar di sisi itu makin dalam.
 // (Sumbu cincin tetap di pusat agar sampel 45°/90°/135° tepat berada di bidang potong.)
@@ -115,9 +117,10 @@ export function shellGeometry(keep) {
     for (let i = 0; i < RINGS.length - 1; i++) {
       const a = pts[i][j], b = pts[i][j + 1], c = pts[i + 1][j], d = pts[i + 1][j + 1];
       const out = new Vector3((a.x + d.x) / 2, -0.15, (a.z + d.z) / 2);
-      const sa = RINGS[i].shade, sc = RINGS[i + 1].shade;
-      t.tri(a, c, d, out, [sa, sc, sc]);
-      t.tri(a, d, b, out, [sa, sc, sa]);
+      const p0 = (j / N) * Math.PI * 2, p1 = ((j + 1) / N) * Math.PI * 2;
+      const sa = RINGS[i].shadeAt(p0), sb = RINGS[i].shadeAt(p1), sc = RINGS[i + 1].shadeAt(p0), sd = RINGS[i + 1].shadeAt(p1);
+      t.tri(a, c, d, out, [sa, sc, sd]);
+      t.tri(a, d, b, out, [sa, sd, sb]);
     }
     const L = RINGS.length - 1;
     t.tri(pts[L][j], tip, pts[L][j + 1], new Vector3(0, -1, 0), [0.75, 0.6, 0.75]);
@@ -155,7 +158,8 @@ export function cutFaceGeometry(phiDeg, side) {
   const P = q => new Vector3(q.x * cx, q.y, q.x * cz);
   for (const [a, b, c] of tris) {
     const qa = contour[a], qb = contour[b], qc = contour[c];
-    t.tri(P(qa), P(qb), P(qc), out, [1, 1, 1], [[qa.x / 2, vOf(qa.y)], [qb.x / 2, vOf(qb.y)], [qc.x / 2, vOf(qc.y)]]);
+    const tilt = strataTilt(phi); // sama dengan cangkang di sudut ini → garis lapisan menyambung
+    t.tri(P(qa), P(qb), P(qc), out, [1, 1, 1], [[qa.x / 2, vOf(qa.y + tilt)], [qb.x / 2, vOf(qb.y + tilt)], [qc.x / 2, vOf(qc.y + tilt)]]);
   }
   return t.geometry();
 }
@@ -206,11 +210,14 @@ export function mossInstances(keep, count, seed, material) {
   return mesh;
 }
 
-/** Bongkah batu yang menonjol dari tebing (memecah keteraturan lapisan). */
-function boulderInstances(keep, count, seed) {
+/**
+ * Bongkah batu yang menonjol dari tebing (memecah keteraturan lapisan), ditambah `spurs` taji batu
+ * yang menggantung di bawah ceruk lapis — satu InstancedMesh, jadi tetap satu draw call.
+ */
+function boulderInstances(keep, count, seed, spurs = 0) {
   const rand = mulberry32(seed);
   const mat = new MeshStandardMaterial({ color: '#D8D0BC', emissive: '#2E2A22', roughness: 0.95, flatShading: true });
-  const mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), mat, count);
+  const mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), mat, count + spurs);
   const d = new Object3D();
   const c = new Color();
   let n = 0, guard = 0;
@@ -229,6 +236,25 @@ function boulderInstances(keep, count, seed) {
     mesh.setMatrixAt(n, d.matrix);
     mesh.setColorAt(n, c.set(ROCK[Math.floor(rand() * ROCK.length)]));
     n++;
+  }
+  // taji: memanjang ke bawah dari langit-langit ceruk, pangkalnya tertanam di batu
+  const ceilings = RINGS.filter(r => r.kind === 'under' && r.y < -0.8);
+  let k = 0;
+  guard = 0;
+  while (k < spurs && guard++ < spurs * 30) {
+    const deg = rand() * 360;
+    if (!keep(deg)) continue;
+    const ring = ceilings[Math.floor(rand() * ceilings.length)];
+    const p = ringPoint(ring, Math.round((deg / 360) * N) % N);
+    const w = 0.06 + rand() * 0.08 * (Math.hypot(p.x, p.z) / ISLAND_R + 0.4);
+    const len = w * (2.6 + rand() * 1.8);
+    d.position.set(p.x * 0.95, p.y - len * 0.55, p.z * 0.95);
+    d.rotation.set((rand() - 0.5) * 0.25, rand() * 6.28, (rand() - 0.5) * 0.25);
+    d.scale.set(w, len, w * (0.8 + rand() * 0.4));
+    d.updateMatrix();
+    mesh.setMatrixAt(n, d.matrix);
+    mesh.setColorAt(n, c.set(ROCK[Math.floor(rand() * ROCK.length)]).multiplyScalar(0.9));
+    n++; k++;
   }
   mesh.count = n;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -336,7 +362,7 @@ export function createIslandBody(terrain) {
   moss.name = 'RimMoss';
   const hanging = new Mesh(hangingGeometry(outsideCut, 60, 9), new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: DoubleSide }));
   hanging.name = 'HangingRoots';
-  const boulders = boulderInstances(deg => outsideCut(deg) && !inCut(deg - 6) && !inCut(deg + 6), 70, 13);
+  const boulders = boulderInstances(deg => outsideCut(deg) && !inCut(deg - 6) && !inCut(deg + 6), 70, 13, 26);
   boulders.name = 'CliffBoulders';
   root.add(shell, ...walls, snow, moss, hanging, boulders);
   terrain.add(root);

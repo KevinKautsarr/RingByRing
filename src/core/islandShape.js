@@ -49,6 +49,40 @@ function bandWobble(band, phi) {
 }
 
 /**
+ * Massa batu besar yang menembus semua lapis: 2–3 lobus berfase yang bergeser pelan menurut kedalaman,
+ * ditambah punggungan & celah tegak. Membuat sisi bawah tampak seperti bongkah batu, bukan cincin
+ * bertumpuk. Nol di bibir pulau (menyambung rapi dengan rumput), penuh mulai ±0.9 di bawahnya.
+ */
+export function rockMass(y, phi) {
+  const d = Math.max(0, Math.min(1, (RIM_Y - y) / 0.9));
+  const ramp = d * d * (3 - 2 * d);
+  const lobes = 0.17 * Math.sin(phi * 2 + 0.9 + y * 0.35) + 0.1 * Math.sin(phi * 3 + 2.3 - y * 0.5);
+  // punggungan/celah tegak: profil tajam (|sin|) agar terbaca sebagai lekuk batu, bukan gelombang
+  const ridges = 0.06 * (Math.abs(Math.sin(phi * 4.5 + 1.7 + y * 0.15)) - 0.64)
+    + 0.035 * (Math.abs(Math.sin(phi * 9 + 0.4 - y * 0.2)) - 0.64);
+  return 1 + ramp * (lobes + ridges);
+}
+
+/** Lapisan batu sedikit miring & bergelombang mengelilingi pulau (geser kedalaman tekstur strata). */
+export const strataTilt = phi => 0.08 * Math.sin(phi + 0.6) + 0.045 * Math.sin(phi * 3 + 1.9);
+
+const SHADE = { rim: 1, lip: 1.12, face: 0.97, under: 0.72 };
+/** Terang-gelap baris cangkang di sudut phi: bibir yang aus & ceruknya diwarnai seperti muka batu. */
+export function rowShade(row, phi) {
+  const s = SHADE[row.kind] ?? 0.9;
+  if (!row.wear) return s;
+  const worn = 1 - Math.min(1, row.wear(phi));
+  return s + (SHADE.face - s) * worn;
+}
+
+/** Erosi bibir lapis per sudut: 0 = bibir habis (rata dengan muka batu), ±1.9 = menonjol jauh. */
+function wear(band, phi) {
+  const a = hash(band * 9.1 + 4) * 6.28, b = hash(band * 3.7 + 5) * 6.28;
+  const e = 0.22 + 1.2 * Math.sin(phi * 2 + a) + 0.5 * Math.sin(phi * 5 + b);
+  return Math.max(0, e);
+}
+
+/**
  * Baris-baris cincin cangkang bawah: { y, band, kind, scale(phi) } dari bibir ke ujung.
  * kind: 'rim' (sambungan dengan permukaan atas), 'lip' (bibir lapis), 'face', 'under' (ceruk).
  */
@@ -59,13 +93,23 @@ export const SHELL_ROWS = (() => {
     const h = yT - yB;
     const lip = b === 0 ? 0.045 : 0.03 + hash(b * 4.1) * 0.05;
     const under = 0.04 + hash(b * 6.7) * 0.06;
-    const w = phi => bandWobble(b, phi);
-    // bibir: sedikit menonjol tepat di bawah tepi lapis atas
-    rows.push({ y: yT - Math.min(0.04, h * 0.15), band: b, kind: 'lip', scale: phi => 1 + lip + w(phi), base: yT });
+    // lapis teratas tepat di bawah rumput: goyangannya kecil agar tak menonjol melewati tepi pulau
+    const top = b === 0 ? 0.3 : 1;
+    const w = phi => bandWobble(b, phi) * top * 0.45;
+    const yLip = yT - Math.min(0.04, h * 0.15), yFace = yT - h * 0.55, yUnder = yB + Math.min(0.035, h * 0.12);
+    // bibir: menonjol di bawah tepi lapis atas — di beberapa busur sudah aus (rata), di busur lain menjorok jauh
+    // di busur yang aus, anak tangga lapis ikut hilang: bibir diciutkan ke radius muka batu di bawahnya
+    const step = baseRadius(yT - (yT - yFace) * 0.35) / baseRadius(yT - (yT - yLip) * 0.35);
+    const lipScale = phi => {
+      const e = wear(b, phi);
+      return step + (1 - step) * Math.min(1, e) + lip * 1.1 * e * top + w(phi);
+    };
+    const worn = phi => wear(b, phi);
+    rows.push({ y: yLip, band: b, kind: 'lip', scale: phi => lipScale(phi) * rockMass(yLip, phi), base: yT, wear: worn });
     // muka lapis: hampir tegak
-    rows.push({ y: yT - h * 0.55, band: b, kind: 'face', scale: phi => 1 + lip * 0.4 + w(phi) * 0.8, base: yT });
-    // ceruk di bawahnya, lebih sempit dari bibir lapis berikutnya → bibir itu menggantung (bayangan gelap)
-    rows.push({ y: yB + Math.min(0.035, h * 0.12), band: b, kind: 'under', scale: phi => 1 - under + w(phi) * 0.5, base: yB });
+    rows.push({ y: yFace, band: b, kind: 'face', scale: phi => (1 + w(phi) * 0.8) * rockMass(yFace, phi), base: yT });
+    // ceruk di bawahnya, mengikuti aus bibir → bibir yang tersisa menggantung (bayangan gelap)
+    rows.push({ y: yUnder, band: b, kind: 'under', scale: phi => (1 - under * (0.35 + 0.65 * Math.min(1, wear(b, phi))) + w(phi) * 0.5) * rockMass(yUnder, phi), base: yB, wear: worn });
   });
   return rows;
 })();
