@@ -4,7 +4,7 @@
 
 **Live:** [ringbyring.vercel.app](https://ringbyring.vercel.app)
 
-![The last chapter, Full Circle: the fallen trunk has become a home on the floating island, with mountains, rivers and a dragon in the distance](docs/images/full-circle.webp)
+![The last chapter, Full Circle: the fallen trunk has become a home for a squirrel, a mouse and a frog on the floating island, with mountains, rivers and dragons in flight, and the dragon you can ride asleep on the neighbouring island](docs/images/full-circle.webp)
 
 ## The story
 
