@@ -125,18 +125,18 @@ export function samplePolyline(pts, perSeg) {
 
 
 /** Cakar/gigi/taji: kerucut 4 sisi dari `a` ke ujung `b`. */
-export function claw(m, a, b, r, w, color) {
+export function claw(m, a, b, r, w, color, sides = 4) {
   const t = nrm(sub(b, a));
   let side = cross([0, 1, 0], t);
   if (len(side) < 1e-3) side = [1, 0, 0];
   side = nrm(side);
   const n = cross(t, side);
-  const ring = [0, 1, 2, 3].map(j => {
-    const th = (j / 4) * Math.PI * 2 + Math.PI / 4;
+  const ring = Array.from({ length: sides }, (_, j) => {
+    const th = (j / sides) * Math.PI * 2 + Math.PI / sides;
     return V(add(a, add(mul(side, Math.cos(th) * r), mul(n, Math.sin(th) * r))), w);
   });
   const tip = V(b, w);
-  for (let j = 0; j < 4; j++) m.tri(ring[j], ring[(j + 1) % 4], tip, color.clone().multiplyScalar(0.9 + 0.1 * (j % 2)));
+  for (let j = 0; j < sides; j++) m.tri(ring[j], ring[(j + 1) % sides], tip, color.clone().multiplyScalar(sides > 4 ? 1 : 0.9 + 0.1 * (j % 2)));
 }
 
 /** Bola bersisi (oktahedron terbagi sekali) untuk mata. */

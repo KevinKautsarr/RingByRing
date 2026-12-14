@@ -43,7 +43,7 @@ test('within budget and properly skinned', () => {
   for (let i = 0; i < sw.count; i += 97) expect(sw.getX(i) + sw.getY(i) + sw.getZ(i) + sw.getW(i)).toBeCloseTo(1, 4);
 });
 
-test('coloured like the hatchling (owner asked): green above, magenta spine tips, mauve wings', () => {
+test('coloured like the hatchling (owner asked): green above, magenta spine tips; olive-green wings that blend with the body (owner asked)', () => {
   const w = createWyvern(new THREE.Group());
   const { position: P, color: C, glow: G } = w.mesh.geometry.attributes;
   const top = [0, 0, 0], acc = [0, 0, 0];
@@ -55,11 +55,11 @@ test('coloured like the hatchling (owner asked): green above, magenta spine tips
   }
   expect(top[1]).toBeGreaterThan(top[0]); expect(top[1]).toBeGreaterThan(top[2]); // green back
   expect(acc[0]).toBeGreaterThan(acc[1]); expect(acc[2]).toBeGreaterThan(acc[1]); // magenta accents
-  expect(accN).toBeGreaterThan(P.count * 0.05);
+  expect(accN).toBeGreaterThan(P.count * 0.02); // spine & claw tips only — the wings no longer glow
   const mem = w.mesh.geometry.groups[1];
   let mr = 0, mg = 0, mb = 0;
   for (let i = mem.start; i < mem.start + mem.count; i++) { mr += C.getX(i); mg += C.getY(i); mb += C.getZ(i); }
-  expect(mr).toBeGreaterThan(mg); expect(mb).toBeGreaterThan(mg); // mauve membrane
+  expect(mg).toBeGreaterThan(mr); expect(mg).toBeGreaterThan(mb); // green membrane, same family as the body
 });
 
 test('a crest of blade spines runs from the neck to the tail tip, shrinking toward the tail', () => {

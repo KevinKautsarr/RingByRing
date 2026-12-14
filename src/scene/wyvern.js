@@ -5,6 +5,7 @@ import {
 import { wakeOf, restPose } from '../core/wyvernRest.js';
 import { mulberry32 } from '../core/scatter.js';
 import { farFog } from './lowlands.js';
+import { smoothShading } from './smoothShading.js';
 import { wingStroke } from './dragon.js';
 import {
   sm, norm4, blend, solo, chainWeights, Mesher, V, sub, add, mul, lerp3, len, nrm, cross, tube, samplePolyline, claw, ball, sliver,
@@ -16,9 +17,10 @@ import {
 // sisi bawah selaput sayap (paling terang dekat badan). Sumbu istirahat sama seperti naga: moncong +z,
 // punggung +y, sayap kiri +x. Dibangun dalam satuan dunia (skala 1).
 
-// Warna disamakan dengan anak naga (permintaan pemilik): hijau berlapis, duri magenta, selaput ungu kemerahan.
+// Warna disamakan dengan anak naga (permintaan pemilik): hijau berlapis, duri magenta. Selaput sayap hijau
+// zaitun senada badan (permintaan pemilik: menyatu & netral, tak bertabrakan dengan badan).
 // `ember` = warna aksen (ujung duri, tepi selaput, mulut); bersinar sangat lembut.
-const PALETTE = { back: '#3B5A28', flank: '#78A043', belly: '#C9C47A', ember: '#8E2F66', horn: '#E4D9BC', eye: '#F2C84A', membrane: '#7A4566' };
+const PALETTE = { back: '#3B5A28', flank: '#78A043', belly: '#C9C47A', ember: '#8E2F66', horn: '#E4D9BC', eye: '#F2C84A', membrane: '#4E6B33' };
 
 /** Genome wyvern: proporsi dari seed (seed sama → wyvern sama). */
 export function wyvernGenome(seed = 11) {
@@ -36,6 +38,20 @@ export function wyvernGenome(seed = 11) {
     phases: [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3],
   };
 }
+
+/** Derau nilai 3D halus (0–1): gelombang kulit & belang warna yang alami, bukan pola berulang. */
+function noise3(x, y, z) {
+  const h = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const f = t => t * t * (3 - 2 * t);
+  const u = f(x - xi), v = f(y - yi), w = f(z - zi);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(
+    L(L(h(xi, yi, zi), h(xi + 1, yi, zi), u), L(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v),
+    L(L(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), L(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w);
+}
+/** Benjolan lembut di sekitar x0 (lebar s). */
+const bump = (x, x0, s) => Math.exp(-(((x - x0) / s) ** 2));
 
 export const NECK = 16, TAIL = 28, FINGERS = 3, FINGER_JOINTS = 4;
 
@@ -57,7 +73,9 @@ const lit = (c, glow) => { const k = new GlowColor(c.r, c.g, c.b); k.glow = glow
 export function buildWyvern(g) {
   const rand = mulberry32(g.seed * 31 + 7);
   const pal = Object.fromEntries(Object.entries(g.palette).map(([k, v]) => [k, new Color(v)]));
-  const jitter = (base, amt = 0.06) => base.clone().multiplyScalar(1 + (rand() - 0.5) * 2 * amt);
+  /** Duri & cakar membulat (7 sisi), bukan limas segi empat. */
+  const clawR = (...args) => claw(...args, 7);
+  const jitter = (base, amt = 0.025) => base.clone().multiplyScalar(1 + (rand() - 0.5) * 2 * amt);
 
   // ---- kerangka
   const bones = [];
@@ -158,20 +176,23 @@ export function buildWyvern(g) {
     let glow = 0;
     if (scales) {
       const cell = (Math.floor(z / 0.13) + Math.floor((th + 7) / 0.36)) & 1;
-      c.multiplyScalar(cell ? 0.9 : 1.08);
+      c.multiplyScalar(cell ? 0.975 : 1.025); // sisik samar; bentuk dibaca dari lekuk, bukan tambalan warna
       // celah sisik: pita tipis di sisi badan yang memancarkan bara dari dalam
       const seam = Math.floor(z / 0.1) % 6 === 0 && up > -0.45 && up < 0.35 && z > zTail * 0.8 && z < zChest + 0.3;
       if (seam) c.multiplyScalar(0.92); // celah sisik: garis sedikit lebih gelap
       if (groove(z, up) > 0.5) c.multiplyScalar(0.8); // celah antar-ruas
     }
     if (up > 0.92) c.multiplyScalar(0.85); // garis punggung
+    // belang lembut: dua skala derau, gelap-terang ±10% — kulit hidup, bukan cat rata
+    const mott = noise3(z * 2.2, Math.cos(th) * 1.6, Math.sin(th) * 1.6) * 0.65 + noise3(z * 7, Math.cos(th) * 4, Math.sin(th) * 4) * 0.35;
+    c.multiplyScalar(0.9 + 0.2 * mott);
     return lit(jitter(c), glow);
   };
 
   // ---- badan: satu kulit dari ujung ekor sampai moncong
-  const SIDES = 16;
+  const SIDES = 28;
   const zs = [];
-  for (let z = zTail; z < zNose; z += z < zHip ? 0.055 : 0.085) zs.push(z);
+  for (let z = zTail; z < zNose; z += z < zHip ? 0.04 : 0.055) zs.push(z);
   zs.push(zNose);
   tube(hide, zs.length, SIDES, [0, 1, 0],
     i => {
@@ -185,7 +206,23 @@ export function buildWyvern(g) {
           const shoulder = Math.exp(-(((z - (T / 2)) / 0.4) ** 2)), haunch = Math.exp(-(((z - (zHip + 0.15)) / 0.45) ** 2));
           if (up > 0.15 && up < 0.95) x *= 1 + 0.12 * (shoulder + haunch);
           const k = 1 - 0.11 * groove(z, up);
-          return [x * k, y * k];
+          // kulit bergelombang halus (otot & lipatan), lebih kecil di kepala
+          const cx = Math.cos(th), sy = Math.sin(th);
+          const und = (noise3(z * 3.2, cx * 1.8, sy * 1.8) - 0.5) * 0.06 + (noise3(z * 11, cx * 5, sy * 5) - 0.5) * 0.022;
+          let m = k * (1 + und * (z > zHead ? 0.35 : 1));
+          if (z > zHead - 0.15) {
+            // kepala: tulang pipi melebar, alis menonjol di atas mata, moncong pipih, cuping hidung
+            const zz = z - zHead;
+            x *= 1 + 0.14 * bump(zz, 0.28, 0.14) * bump(up, 0, 0.45);
+            const brow = bump(zz, 0.44, 0.1) * bump(Math.abs(cx), 0.55, 0.22) * (up > 0 ? 1 : 0);
+            y += h * 0.32 * brow;
+            if (zz > 0.55 && up > 0) y *= 1 - 0.18 * sm((zz - 0.55) / 0.3);
+            const nostril = bump(z, zNose - 0.14, 0.05) * bump(Math.abs(cx), 0.42, 0.18) * (up > 0 ? 1 : 0);
+            y += h * 0.35 * nostril;
+            // garis rahang: sedikit menyudut di bawah
+            if (up < -0.2) x *= 1 + 0.06 * bump(zz, 0.35, 0.25);
+          }
+          return [x * m, y * m];
         },
       };
     },
@@ -196,8 +233,8 @@ export function buildWyvern(g) {
   // ---- rahang bawah & mulut berbara
   const jw = [0, -0.07, zHead + 0.14], chin = [0, -0.16, zNose - 0.05];
   {
-    const N = 10;
-    tube(hide, N, 8, [0, 1, 0],
+    const N = 16;
+    tube(hide, N, 14, [0, 1, 0],
       i => {
         const u = i / (N - 1);
         return { c: lerp3(jw, chin, u), t: nrm(sub(chin, jw)), rw: 0.22 * (1 - u) + 0.05 * u, rh: 0.09 * (1 - u) + 0.03 * u };
@@ -208,8 +245,8 @@ export function buildWyvern(g) {
     // langit-langit & lidah: tampak menyala saat mulut terbuka
     const inner = lit(pal.ember.clone().multiplyScalar(0.55), 1);
     const m0 = [0, -0.02, zHead + 0.2], m1 = [0, -0.08, zNose - 0.15];
-    tube(hide, 6, 6, [0, 1, 0],
-      i => ({ c: lerp3(m0, m1, i / 5), t: nrm(sub(m1, m0)), rw: 0.13 * (1 - i / 6), rh: 0.035 }),
+    tube(hide, 10, 10, [0, 1, 0],
+      i => ({ c: lerp3(m0, m1, i / 9), t: nrm(sub(m1, m0)), rw: 0.13 * (1 - i / 10), rh: 0.035 }),
       i => blend(solo(idx(head)), solo(idx(jaw)), 0.5),
       () => inner,
     );
@@ -226,7 +263,7 @@ export function buildWyvern(g) {
     const foot = bone(`leg${side}_foot`, ankle, J[3]);
     const toe = bone(`leg${side}_toe`, foot, J[4]);
     legs.push({ side: s, hip, knee, ankle, foot, toe });
-    const { samples, arcs } = samplePolyline(J, 5);
+    const { samples, arcs } = samplePolyline(J, 9);
     const spans = [
       { bone: idx(pelvis), a: -Infinity, b: arcs[0] + 0.14 },
       { bone: idx(hip), a: arcs[0] + 0.14, b: arcs[1] },
@@ -235,11 +272,13 @@ export function buildWyvern(g) {
       { bone: idx(foot), a: arcs[3], b: arcs[4] },
       { bone: idx(toe), a: arcs[4], b: Infinity },
     ];
-    tube(hide, samples.length, 9, [0, 0, 1],
+    tube(hide, samples.length, 16, [0, 0, 1],
       i => {
         const { c, t, seg, u } = samples[i];
         const r0 = R[seg], r1 = R[Math.min(R.length - 1, seg + 1)];
-        return { c, t, rw: r0[0] + (r1[0] - r0[0]) * u, rh: r0[1] + (r1[1] - r0[1]) * u };
+        // paha & betis berotot (perut otot di tengah ruas), lutut & tumit menonjol
+        const k = 1 + (seg === 0 ? 0.16 : seg === 1 ? 0.1 : 0) * Math.sin(Math.PI * u) + 0.12 * bump(samples[i].arc, arcs[2], 0.1) + 0.1 * bump(samples[i].arc, arcs[1], 0.12);
+        return { c, t, rw: (r0[0] + (r1[0] - r0[0]) * u) * k, rh: (r0[1] + (r1[1] - r0[1]) * u) * k };
       },
       i => chainWeights(spans, samples[i].arc, 0.14),
       (i, th) => skin(zHip, s * (Math.PI / 2 - th)),
@@ -250,10 +289,10 @@ export function buildWyvern(g) {
       const a = [base[0] + dx * s, base[1] - 0.02, base[2] + (l > 0 ? 0.02 : -0.04)];
       const b = add(a, [dx * s * 0.6, -0.04, l]);
       const w = solo(idx(toe));
-      tube(hide, 3, 4, [0, 1, 0],
-        i => ({ c: lerp3(a, b, i / 2), t: nrm(sub(b, a)), rw: 0.06 * (1 - i / 3), rh: 0.05 * (1 - i / 3) }),
+      tube(hide, 5, 8, [0, 1, 0],
+        i => ({ c: lerp3(a, b, i / 4), t: nrm(sub(b, a)), rw: 0.06 * (1 - i / 6), rh: 0.05 * (1 - i / 6) }),
         () => w, (i, th) => skin(zHip, th, false), { capStart: false, capEnd: false });
-      claw(hide, b, add(b, [0, -0.1, Math.sign(l) * 0.12]), 0.05, w, pal.horn);
+      clawR(hide, b, add(b, [0, -0.1, Math.sign(l) * 0.12]), 0.05, w, pal.horn);
     }
   }
 
@@ -286,7 +325,7 @@ export function buildWyvern(g) {
     });
     wings.push({ s, shoulder, elbow, wrist, thumb, fingers: fingers.map(f => f.bones), paths: fingers });
 
-    const arm = samplePolyline([sh, el, wr], 7);
+    const arm = samplePolyline([sh, el, wr], 12);
     const armSpans = [
       { bone: idx(spine2), a: -Infinity, b: 0.18 },
       { bone: idx(shoulder), a: 0.18, b: arm.arcs[1] },
@@ -294,11 +333,15 @@ export function buildWyvern(g) {
       { bone: idx(wrist), a: arm.arcs[2], b: Infinity },
     ];
     const armW = x => chainWeights(armSpans, x, 0.2);
-    tube(hide, arm.samples.length, 8, [0, 0, 1],
+    tube(hide, arm.samples.length, 14, [0, 0, 1],
       i => {
         const { c, t, arc } = arm.samples[i];
         const u = arc / arm.total;
-        return { c, t, rw: 0.27 - 0.13 * u, rh: 0.22 - 0.1 * u };
+        // lengan atas berotot, siku & pergelangan menonjol, lengan bawah ramping
+        const A = arm.arcs;
+        const k = 1 + 0.22 * bump(arc, A[1] * 0.45, A[1] * 0.3) + 0.3 * bump(arc, A[1], 0.14)
+          + 0.12 * bump(arc, A[1] + (A[2] - A[1]) * 0.25, 0.3) + 0.35 * bump(arc, A[2], 0.12);
+        return { c, t, rw: (0.27 - 0.15 * u) * k, rh: (0.22 - 0.11 * u) * k };
       },
       i => armW(arm.samples[i].arc),
       (i, th) => skin(T / 2, th, false),
@@ -306,13 +349,14 @@ export function buildWyvern(g) {
     );
     // tulang jari menonjol di sisi atas selaput, ujung berbara
     fingers.forEach((fg, f) => {
-      const N = 14;
-      tube(hide, N, 5, [0, 1, 0],
+      const N = 22;
+      tube(hide, N, 9, [0, 1, 0],
         i => {
           const u = i / (N - 1);
           const c = add(fg.pt(u), [0, 0.02, 0]), t = nrm(sub(fg.pt(Math.min(1, u + 0.05)), fg.pt(Math.max(0, u - 0.05))));
-          const r = (f === 0 ? 0.1 : 0.075) * (1 - u) + 0.022 * u;
-          return { c, t, rw: r, rh: r };
+          const knuckle = 1 + 0.45 * (bump(u, 0.3, 0.035) + bump(u, 0.55, 0.03) + bump(u, 0.78, 0.028));
+          const r = ((f === 0 ? 0.1 : 0.075) * (1 - u) + 0.022 * u) * knuckle;
+          return { c, t, rw: r, rh: r * 0.85 };
         },
         i => fg.w(i / (N - 1)),
         (i, th) => {
@@ -322,18 +366,19 @@ export function buildWyvern(g) {
         },
         { capStart: false },
       );
-      claw(hide, fg.tip, add(fg.tip, mul(nrm(sub(fg.tip, wr)), 0.22)), 0.035, fg.w(1), lit(pal.ember.clone().multiplyScalar(0.8), 1));
+      clawR(hide, fg.tip, add(fg.tip, mul(nrm(sub(fg.tip, wr)), 0.22)), 0.035, fg.w(1), lit(pal.ember.clone().multiplyScalar(0.8), 1));
     });
-    claw(hide, wr, add(wr, [s * 0.2, -0.12, 0.45]), 0.08, solo(idx(thumb)), pal.horn);
+    clawR(hide, wr, add(wr, [s * 0.2, -0.12, 0.45]), 0.08, solo(idx(thumb)), pal.horn);
 
     // ---- selaput: urat halus, tepi belakang bergerigi; bara paling kuat dekat badan (sisi bawah lebih terang lewat shader)
     const memColor = (u, v, edge, near) => {
       const c = pal.membrane.clone();
-      if (Math.abs(((v * 4 + 0.5) % 1) - 0.5) < 0.06) c.multiplyScalar(0.8); // urat
-      if (edge) c.lerp(pal.ember, 0.35);
-      const glow = Math.max(edge ? 0.7 : 0, 0.95 * (1 - near) ** 1.4);
-      c.lerp(pal.ember, 0.25 * (1 - near) ** 2);
-      return lit(jitter(c, 0.05), glow);
+      if (Math.abs(((v * 4 + 0.5) % 1) - 0.5) < 0.05) c.multiplyScalar(0.86); // urat
+      c.multiplyScalar(0.94 + 0.06 * Math.cos(Math.PI * v * 10) + 0.08 * (noise3(u * 6, v * 5, 3.1) - 0.5)); // lipatan & belang
+      if (edge) c.lerp(pal.back, 0.35); // tepi sedikit lebih gelap
+      const glow = 0;
+      c.lerp(pal.flank, 0.3 * (1 - near) ** 2); // dekat badan menyatu dengan warna sisi badan
+      return lit(jitter(c, 0.02), glow);
     };
     const panel = (A, Bp, wA, wB, U, VN, scallop, sag, nearAt) => {
       const grid = [];
@@ -342,7 +387,9 @@ export function buildWyvern(g) {
         for (let j = 0; j <= VN; j++) {
           const v = j / VN;
           const u = Math.max(0.03, i / U) * (1 - scallop * Math.sin(Math.PI * v) * (i / U) ** 3);
-          const p = add(lerp3(A(u), Bp(u), v), [0, -sag * Math.sin(Math.PI * v) * Math.sin(Math.PI * Math.min(1, u)), 0]);
+          // lipatan selaput menjalar dari pergelangan ke tepi (makin dalam ke luar), tetap nol di tulang jari
+          const fold = 0.035 * S * Math.sin(Math.PI * v * 5) * Math.sin(Math.PI * v) * Math.min(1, u * 1.4);
+          const p = add(lerp3(A(u), Bp(u), v), [0, -sag * Math.sin(Math.PI * v) * Math.sin(Math.PI * Math.min(1, u)) + fold, 0]);
           row.push(V(p, blend(wA(u, p), wB(u, p), v)));
         }
         grid.push(row);
@@ -357,7 +404,7 @@ export function buildWyvern(g) {
     };
     for (let f = 0; f < FINGERS - 1; f++) {
       const A = fingers[f], Bf = fingers[f + 1];
-      panel(A.pt, Bf.pt, u => A.w(u), u => Bf.w(u), 12, 7, 0.2, 0.14 * S, u => Math.min(1, 0.35 + u));
+      panel(A.pt, Bf.pt, u => A.w(u), u => Bf.w(u), 22, 11, 0.2, 0.14 * S, u => Math.min(1, 0.35 + u));
     }
     // dari jari terakhir & lengan ke sisi badan sampai pangkal paha
     const hipA = [s * 0.5, 0.15, zHip - 0.05];
@@ -373,9 +420,9 @@ export function buildWyvern(g) {
     panel(armFromWrist, trail,
       u => armW((1 - u) * arm.total),
       u => blend(f3.w(1), axialW(hipA[2]), sm(u * 1.3)),
-      14, 8, 0.08, 0.2 * S, (u, v) => Math.min(1, (1 - u) * 0.9 + 0.1 * v));
+      26, 13, 0.08, 0.2 * S, (u, v) => Math.min(1, (1 - u) * 0.9 + 0.1 * v));
     const chord = u => add(lerp3(sh, wr, u), [0, 0, 0.14]);
-    panel(u => armPt(u), chord, u => armW(u * arm.total), u => armW(u * arm.total), 8, 2, 0, 0.02, u => u);
+    panel(u => armPt(u), chord, u => armW(u * arm.total), u => armW(u * arm.total), 14, 3, 0, 0.02, u => u);
   }
 
   // ---- kepala: mata menyala, tanduk menyapu ke belakang, duri pipi & alis
@@ -394,8 +441,8 @@ export function buildWyvern(g) {
   /** Duri dua bagian: pangkal gelap, ujung berbara. */
   const spike = (base, tip, r, w, k = 0, glowTip = true) => {
     const mid = lerp3(base, tip, 0.6);
-    claw(hide, base, mid, r, w, spikeCol(k));
-    claw(hide, mid, tip, r * 0.55, w, glowTip ? lit(pal.ember.clone().multiplyScalar(0.9), 1) : spikeCol(k + 1));
+    clawR(hide, base, mid, r, w, spikeCol(k));
+    clawR(hide, mid, tip, r * 0.55, w, glowTip ? lit(pal.ember.clone().multiplyScalar(0.9), 1) : spikeCol(k + 1));
   };
   const feats = { horns: 0, cheek: 0, brow: 0, firstSpine: 0, lastSpine: 0 };
   for (const s of [1, -1]) {
@@ -403,8 +450,8 @@ export function buildWyvern(g) {
       const [w, h, yc] = profile(z0);
       const base = [s * w * 0.6, yc + h * up, z0];
       const pts = [base, add(base, [s * 0.1 * L, 0.18 * L, -0.35 * L]), add(base, [s * 0.18 * L, 0.2 * L, -0.8 * L]), add(base, [s * 0.2 * L, 0.06 * L, -1.1 * L])];
-      const { samples, total } = samplePolyline(pts, 3);
-      tube(hide, samples.length, 5, [0, 1, 0],
+      const { samples, total } = samplePolyline(pts, 6);
+      tube(hide, samples.length, 9, [0, 1, 0],
         i => { const u = samples[i].arc / total; const rr = r * (1 - u) + 0.006; return { c: samples[i].c, t: samples[i].t, rw: rr, rh: rr }; },
         () => wh,
         i => jitter(pal.back.clone().lerp(pal.horn, 0.15 + 0.75 * (i / samples.length) ** 1.5)),
@@ -433,7 +480,7 @@ export function buildWyvern(g) {
       const z = zHead + 0.5 - k * 0.1;
       const [w, h, yc] = profile(z);
       const base = [s * (w - 0.06), yc + h * 0.9, z];
-      claw(hide, base, add(base, mul(nrm([s * 0.4, 0.5, -0.8]), 0.12 + 0.04 * k)), 0.04, wh, spikeCol(k));
+      clawR(hide, base, add(base, mul(nrm([s * 0.4, 0.5, -0.8]), 0.12 + 0.04 * k)), 0.04, wh, spikeCol(k));
       feats.brow++;
     }
     // gigi
@@ -441,7 +488,7 @@ export function buildWyvern(g) {
       const z = zHead + 0.4 + k * (g.head - 0.5) / 7;
       const [ww, hh, yy] = profile(z);
       const p = [s * ww * 0.8, yy - hh * 0.7, z];
-      claw(hide, p, add(p, [0, -0.07, 0.01]), 0.018, wh, new Color('#EDE3CF'));
+      clawR(hide, p, add(p, [0, -0.07, 0.01]), 0.018, wh, new Color('#EDE3CF'));
     }
   }
 
@@ -523,7 +570,7 @@ export function buildWyvern(g) {
 
 /** Bahan dengan cahaya bara per titik: emisif dikali atribut `glow`; selaput: sisi bawah lebih terang; salju di bidang yang menghadap ke atas. */
 function emberMaterial(opts, { underside = 1, snow = { value: 0 } } = {}) {
-  const mat = farFog(new MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, fog: true, emissive: new Color(PALETTE.ember), emissiveIntensity: 0.3, ...opts }), 0.26, 0.72, 0.12);
+  const mat = farFog(new MeshStandardMaterial({ vertexColors: true, flatShading: false, metalness: 0, fog: true, emissive: new Color(PALETTE.ember), emissiveIntensity: 0.3, ...opts }), 0.26, 0.72, 0.12);
   const fog = mat.onBeforeCompile;
   mat.onBeforeCompile = shader => {
     fog(shader);
@@ -587,7 +634,11 @@ export function createWyvern(parent, { genome: given, perch = null, facing = 2.3
   geo.setAttribute('skinWeight', new Float32BufferAttribute([...d.hide.sw, ...d.membrane.sw], 4));
   geo.addGroup(0, d.hide.count, 0);
   geo.addGroup(d.hide.count, d.membrane.count, 1);
-  geo.computeVertexNormals();
+  // bayangan halus bersudut lipat: badan membulat, duri & tepi sirip tetap tajam; warna digradasi
+  const sm2 = smoothShading(geo, { crease: 50, blend: ['color', 'glow'], ranges: [[0, d.hide.count], [d.hide.count, d.membrane.count]] });
+  geo.setAttribute('normal', new Float32BufferAttribute(sm2.normal, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(sm2.blended.color, 3));
+  geo.setAttribute('glow', new Float32BufferAttribute(sm2.blended.glow, 1));
 
   const snow = { value: 0 };
   const hideMat = emberMaterial({ roughness: 0.8 }, { snow });
