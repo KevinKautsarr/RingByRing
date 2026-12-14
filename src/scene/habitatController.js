@@ -4,6 +4,7 @@ import { createResidents, LOG_SEEDLING_POS } from './residents.js';
 import { createLogDetail } from './logDetail.js';
 import { pokeDuration, pokeOffset } from '../core/poke.js';
 import { actionPose, ACTION_DUR } from '../core/residentActions.js';
+import { createIdleTurns } from '../core/idleTurns.js';
 
 // Garis atas batang tumbang (dari build_assets.py: pangkal (-0.45, 0.3, 0), arah (-1, -0.06, 0)).
 const LOG_BASE = new Vector3(-0.45, 0.3, 0);
@@ -42,6 +43,35 @@ function makeGroundAt(terrain) {
     return y;
   };
 }
+/**
+ * Puncak batu (TopBoulders di pulau) pada (x, z) ruang habitat, atau null bila tak ada batu di sana.
+ * Batu dicari malas (pulau mungkin dirakit setelah habitat) dan hasilnya di-cache.
+ */
+function makeRockTopAt(root) {
+  const ray = new Raycaster();
+  const origin = new Vector3();
+  const down = new Vector3(0, -1, 0);
+  const cache = new Map();
+  return (x, z) => {
+    const key = Math.round(x * 50) * 100000 + Math.round(z * 50);
+    if (cache.has(key)) return cache.get(key);
+    const space = root.parent;
+    const rocks = space?.getObjectByName('TopBoulders');
+    if (!rocks) return null; // belum dirakit: jangan di-cache
+    space.updateWorldMatrix(true, true);
+    origin.set(x, 6, z);
+    space.localToWorld(origin);
+    ray.set(origin, down);
+    const hit = ray.intersectObject(rocks, true)[0];
+    const y = hit ? space.worldToLocal(hit.point.clone()).y : null;
+    cache.set(key, y);
+    return y;
+  };
+}
+
+/** Hewan yang bergiliran beraksi saat pengunjung tidak berinteraksi. */
+const TURN_IDS = ['frog', 'mouse', 'squirrel', 'woodpecker'];
+
 /** Arah hadap yang berbelok halus saat arah gerak berbalik (bukan membalik seketika). */
 const smoothYaw = c => Math.PI / 2 + (Math.PI / 2) * Math.tanh(c * 5);
 
@@ -113,7 +143,11 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
   const pokes = {};
   const saved = new Map();
   let clock = 0;
-  const env = { groundAt };
+  const env = { groundAt, rockTopAt: makeRockTopAt(root) };
+  // giliran otomatis: tiap aksi membawa varian rutenya sendiri (sentuhan pengguna memakai rute bawaan)
+  const turnEnv = {};
+  const turns = createIdleTurns({ ids: TURN_IDS, durOf: id => ACTION_DUR[id] ?? 0, seed: 2718 });
+  let turnsReady = false;
   const save = obj => {
     if (saved.has(obj)) return;
     saved.set(obj, {
@@ -134,7 +168,7 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       const age = t - (pokes[r.id] ?? -99);
       const o = r.object;
       const act = !motion.reducedMotion && ACTION_DUR[r.id] && o.visible
-        ? actionPose(r.id, age, { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y }, env)
+        ? actionPose(r.id, age, { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y }, turnEnv[r.id] ?? env)
         : null;
       if (act) {
         save(o);
@@ -172,6 +206,8 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       const dur = (!motion.reducedMotion && ACTION_DUR[id]) || pokeDuration(id);
       if (clock - (pokes[id] ?? -99) < dur) return false;
       pokes[id] = clock;
+      delete turnEnv[id];
+      turns.userPoked(clock, id);
       return true;
     },
     apply(state) {
@@ -187,6 +223,10 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       // biji tenggelam ke dalam bibit begitu bibit tumbuh
       newSeed.visible = newSeed.visible && (state.residents?.[6] ?? 0) < 0.5;
       residents.apply(state);
+      // giliran baru boleh dimulai hanya bila rumah terlihat & semua hewan sudah muncul penuh
+      const r = state.residents ?? [];
+      turnsReady = !motion.reducedMotion && state.habitatVisible
+        && TURN_IDS.every(id => (r[residents.list.findIndex(x => x.id === id)] ?? 0) > 0.98);
       if (beetle) beetle.position.copy(logTop(2.1));
       if (snail) snail.position.set(-3.1, groundAt(-3.1, 0.65), 0.65);
     },
@@ -197,6 +237,11 @@ export function createHabitatController({ log, critters, seed, motion = {}, terr
       // reduced motion: kumbang, siput, dan penghuni lain diam di pose dasar dari apply
       if (motion.reducedMotion) { overlay(t); return; }
       residents.update(t);
+      const turn = turns.update(t, turnsReady);
+      if (turn) {
+        pokes[turn.id] = t;
+        turnEnv[turn.id] = { ...env, variant: turn.variant };
+      }
       if (beetle) {
         // berjalan, berhenti sejenak, lalu lanjut; berbelok halus di ujung lintasan
         const w = t * 0.35 + Math.sin(t * 1.3) * 0.25;

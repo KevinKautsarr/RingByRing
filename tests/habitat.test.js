@@ -144,10 +144,12 @@ test('a tapped resident hops and lands back in place, also with reduced motion',
     const rest = sq.position.clone();
     expect(h.poke('squirrel')).toBe(true);
     h.apply(s); h.update(20.3);
-    expect(sq.position.y).toBeGreaterThan(rest.y + 0.05);
-    h.apply(s); h.update(22);
+    // reduced motion: a small hop in place; otherwise the squirrel sets off on its trip to the rock
+    if (reducedMotion) expect(sq.position.y).toBeGreaterThan(rest.y + 0.05);
+    else expect(sq.position.distanceTo(rest)).toBeGreaterThan(0.05);
+    h.apply(s); h.update(reducedMotion ? 22 : 26);
     if (reducedMotion) expect(sq.position.distanceTo(rest)).toBeLessThan(1e-9);
-    else expect(sq.position.y).toBeCloseTo(rest.y, 2);
+    else expect(Math.abs(sq.position.z)).toBeLessThan(0.2); // home again on the log (its everyday hopping carries on)
   }
 });
 
@@ -177,6 +179,61 @@ test('a second tap while a resident is still acting is ignored, so the animation
   expect(h.poke('squirrel')).toBe(true);   // hewan lain tetap bisa disentuh
   h.apply(s); h.update(20 + 3.7);          // aksi katak (3.6 s) selesai
   expect(h.poke('frog')).toBe(true);
+});
+
+// ---------------------------------------------------------------- taking turns when left alone
+/** Which residents are clearly away on a big trip (not their small everyday moves)? */
+function away(h) {
+  const o = id => h.residents.find(r => r.id === id).object.position;
+  const out = [];
+  if (o('frog').y < 0.2) out.push('frog');                        // down in the grass
+  if (o('mouse').z > 1.05) out.push('mouse');                     // far out on the lawn
+  if (o('squirrel').z > 1.0) out.push('squirrel');                // off towards the rock
+  if (Math.hypot(o('woodpecker').x, o('woodpecker').z) > 0.9) out.push('woodpecker'); // flying its loop
+  return out;
+}
+function live(h, s, t0, t1, each) {
+  for (let t = t0; t < t1; t += 0.1) { h.apply(s); h.update(t); each?.(t); }
+}
+
+test('left alone, the animals take turns going on their trips — one at a time, every one of them', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  const s = stateAt('rumah', 0.9);
+  const seen = new Set();
+  let most = 0, firstAt = null;
+  live(h, s, 0, 150, t => {
+    const now = away(h);
+    now.forEach(id => seen.add(id));
+    most = Math.max(most, now.length);
+    if (now.length && firstAt === null) firstAt = t;
+  });
+  expect([...seen].sort()).toEqual(['frog', 'mouse', 'squirrel', 'woodpecker']);
+  expect(most).toBe(1);
+  expect(firstAt).toBeGreaterThanOrEqual(2.5);
+});
+
+test('under reduced motion nobody sets off on their own', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: true } });
+  const s = stateAt('rumah', 0.9);
+  live(h, s, 0, 60, () => expect(away(h)).toEqual([]));
+});
+
+test('no trips while the animals are still appearing one by one', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  const s = stateAt('rumah', 0.05);
+  live(h, s, 0, 40, () => expect(away(h)).toEqual([]));
+});
+
+test('after a visitor taps an animal, the others wait instead of joining in', () => {
+  const a = fakeHabitat();
+  const h = createHabitatController({ ...a, motion: { reducedMotion: false } });
+  const s = stateAt('rumah', 0.9);
+  live(h, s, 0, 1);
+  expect(h.poke('frog')).toBe(true);
+  live(h, s, 1, 1 + 3.6 + 8 - 0.2, () => expect(away(h).filter(id => id !== 'frog')).toEqual([]));
 });
 
 test('the two mushrooms at the far left of the log are gone', () => {

@@ -3,9 +3,17 @@
 //  tikus  : keluar dari lubang, berlari memutar di tanah, berhenti mengendus, lalu pulang
 //  katak  : melompat dari batang ke tanah, melompat-lompat, lalu melompat kembali ke batang
 //  pelatuk: lepas dari tunggul, terbang berputar lebar, lalu hinggap lagi
+//  tupai  : melompat turun dari batang, berlari ke batu di depan-kiri, duduk mengamati, lalu pulang
 // Pose: { x, y, z, yaw, pitch, flap, squash } dalam ruang induk hewan (ruang pulau).
+// env: { groundAt(x, z), rockTopAt?(x, z) → y | null, variant?: 0…1 }. `variant` (diberikan tiap giliran
+// otomatis) membuat rutenya sedikit berbeda; tanpa variant rutenya rute bawaan. Awal & akhir selalu = start.
 
-export const ACTION_DUR = { mouse: 4.8, frog: 3.6, woodpecker: 4.6 };
+export const ACTION_DUR = { mouse: 4.8, frog: 3.6, woodpecker: 4.6, squirrel: 5.6 };
+/** Batu di depan-kiri batang tumbang (floraLayout) — tempat tupai duduk mengamati. */
+export const SQUIRREL_ROCK = { x: -3.01, z: 1.78 };
+
+/** Dua angka 0…1 dari satu variant; tanpa variant keduanya 0.5 (rute bawaan). */
+const knobs = v => (v === undefined ? [0.5, 0.5] : [v, (((v * 7.31 + 0.2) % 1) + 1) % 1]);
 
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const smooth = x => { const u = clamp01(x); return u * u * (3 - 2 * u); };
@@ -37,7 +45,7 @@ function along(pts, u) {
   return { ...pts[pts.length - 1] };
 }
 
-function mousePath(start, env) {
+function mousePath(start, env, v, w) {
   const g = (x, z) => env.groundAt(x, z);
   const pts = [
     { x: start.x, y: start.y, z: start.z },
@@ -45,10 +53,11 @@ function mousePath(start, env) {
     { x: HOLE_OUT.x, y: g(HOLE_OUT.x, HOLE_OUT.z), z: HOLE_OUT.z },
   ];
   // putaran di tanah depan batang, searah jarum jam, dengan sedikit liukan
-  const C = { x: -1.6, z: 0.98 }, R = 0.44;
+  const C = { x: -1.6 + (v - 0.5) * 0.6, z: 0.98 + (w - 0.5) * 0.2 }, R = 0.44 + (w - 0.5) * 0.16;
+  const turn = w < 0.5 ? -1 : 1; // searah atau berlawanan jarum jam
   const a0 = Math.atan2(HOLE_OUT.z - C.z, HOLE_OUT.x - C.x);
   for (let k = 1; k <= 12; k++) {
-    const a = a0 - (k / 12) * Math.PI * 2;
+    const a = a0 - turn * (k / 12) * Math.PI * 2;
     const r = R * (1 + 0.12 * Math.sin(k * 1.9));
     const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
     pts.push({ x, y: g(x, z), z });
@@ -59,13 +68,58 @@ function mousePath(start, env) {
 }
 
 /** Posisi saja (tanpa arah); arah dihitung dari selisih dua waktu di actionPose. */
+const qbez = (a, m, b, u) => {
+  const k = 1 - u;
+  return { x: k * k * a.x + 2 * k * u * m.x + u * u * b.x, z: k * k * a.z + 2 * k * u * m.z + u * u * b.z };
+};
+
+/** Lompatan melengkung dari a ke b (t 0…1), tinggi lengkung h. */
+const leap = (a, b, t, h) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) + Math.sin(t * Math.PI) * h, z: lerp(a.z, b.z, t) });
+
+function squirrelPosition(age, start, env, v) {
+  const g = (x, z) => env.groundAt(x, z);
+  const L0 = { x: start.x + 0.12, z: 0.55 };
+  L0.y = g(L0.x, L0.z);
+  const R = SQUIRREL_ROCK;
+  const B = { x: R.x - 0.33, z: R.z - 0.12 };
+  B.y = g(B.x, B.z);
+  const top = env.rockTopAt?.(R.x, R.z) ?? null;
+  const seat = top === null ? B : { x: R.x, y: top, z: R.z };
+  // lengkung lintasan di rumput: menyimpang ke kiri/kanan tiap giliran
+  const dx = B.x - L0.x, dz = B.z - L0.z, len = Math.hypot(dx, dz);
+  const bow = (v - 0.5) * 0.5;
+  const M = { x: (L0.x + B.x) / 2 - (dz / len) * bow, z: (L0.z + B.z) / 2 + (dx / len) * bow };
+  const run = (u, a) => {
+    const q = qbez(L0, M, B, smooth(u) * 0.3 + u * 0.7);
+    return { x: q.x, z: q.z, y: g(q.x, q.z) + Math.abs(Math.sin(a * 13)) * 0.055 };
+  };
+  const S = { x: start.x, y: start.y, z: start.z };
+  if (age < 0.45) {
+    if (age < 0.12) return { ...S, squash: 1 - 0.22 * Math.sin((age / 0.12) * Math.PI / 2) };
+    return leap(S, L0, (age - 0.12) / 0.33, 0.15);
+  }
+  if (age < 1.75) return run((age - 0.45) / 1.3, age);
+  if (age < 2.1) return top === null ? { ...B } : leap(B, seat, (age - 1.75) / 0.35, 0.12);
+  if (age < 3.5) {
+    // duduk tegak di batu, menoleh ke sana-sini
+    const u = (age - 2.1) / 1.4;
+    return { ...seat, look: 0.25 + (v - 0.5) * 0.8 + 0.75 * Math.sin(u * Math.PI * 2.2), squash: 1.06 };
+  }
+  if (age < 3.85) return top === null ? { ...B } : leap(seat, B, (age - 3.5) / 0.35, 0.08);
+  if (age < 5.15) return run(1 - (age - 3.85) / 1.3, age);
+  const t = (age - 5.15) / 0.45;
+  return leap(L0, S, smooth(t), 0.2);
+}
+
 function position(id, age, start, env) {
   const D = ACTION_DUR[id];
+  const [v, w] = knobs(env.variant);
+  if (id === 'squirrel') return squirrelPosition(age, start, env, v);
   if (id === 'mouse') {
     // berlari (0–0.42), berhenti mengendus (0.42–0.55), berlari pulang (0.55–1)
     const u = age / D;
     const runU = u < 0.42 ? (u / 0.42) * 0.55 : u < 0.55 ? 0.55 : 0.55 + ((u - 0.55) / 0.45) * 0.45;
-    const p = along(mousePath(start, env), runU);
+    const p = along(mousePath(start, env, v, w), runU);
     const running = u < 0.42 || u > 0.55;
     p.y += running ? Math.abs(Math.sin(age * 36)) * 0.012 * smooth(u * 12) * smooth((1 - u) * 12) : 0;
     p.sniff = running ? 0 : Math.sin(((u - 0.42) / 0.13) * Math.PI);
@@ -73,7 +127,8 @@ function position(id, age, start, env) {
   }
   if (id === 'frog') {
     const g = (x, z) => env.groundAt(x, z);
-    const A = { x: start.x + 0.28, z: 0.66 }, B = { x: start.x - 0.22, z: 0.9 };
+    const A = { x: start.x + 0.28 + (v - 0.5) * 0.3, z: 0.66 + (w - 0.5) * 0.2 };
+    const B = { x: start.x - 0.22 + (w - 0.5) * 0.3, z: 0.9 + (v - 0.5) * 0.3 };
     const stops = [
       { x: start.x, y: start.y, z: start.z },
       { x: A.x, y: g(A.x, A.z), z: A.z },
@@ -104,7 +159,8 @@ function position(id, age, start, env) {
     return p;
   }
   if (id === 'woodpecker') {
-    const R = 1.35, H = 1.05;
+    const R = 1.35 + (v - 0.5) * 0.4, H = 1.05 + (w - 0.5) * 0.3;
+    const spin = w < 0.5 ? -1 : 1;
     const dir = Math.atan2(start.z, start.x);
     const P0 = { x: Math.cos(dir) * R, y: start.y + H, z: Math.sin(dir) * R };
     const T_OFF = 0.7, T_BACK = D - 0.9;
@@ -116,7 +172,7 @@ function position(id, age, start, env) {
     }
     if (age < T_BACK) {
       const t = (age - T_OFF) / (T_BACK - T_OFF);
-      const a = dir + smooth(t) * Math.PI * 2;
+      const a = dir + spin * smooth(t) * Math.PI * 2;
       const r = R * (1 + 0.15 * Math.sin(t * Math.PI));
       return { x: Math.cos(a) * r, y: P0.y + 0.35 * Math.sin(t * Math.PI) + 0.06 * Math.sin(age * 9), z: Math.sin(a) * r, fly: 1 };
     }
@@ -138,7 +194,7 @@ export function actionPose(id, age, start, env) {
   const travel = moving ? Math.atan2(dx, dz) : null;
   // menghadap arah gerak; di awal & akhir kembali ke arah semula
   const settle = smooth(Math.min(age, D - age) / 0.25);
-  let yaw = travel ?? start.yaw;
+  let yaw = p.look ?? travel ?? start.yaw;
   if (id === 'frog' && travel === null) yaw = start.yaw;
   yaw = angLerp(start.yaw, yaw, settle);
   return {
