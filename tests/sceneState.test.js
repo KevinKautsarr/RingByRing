@@ -1,5 +1,6 @@
 import { getSceneState } from '../src/core/sceneState.js';
 import { lerpHex } from '../src/core/color.js';
+import skies from '../src/core/data/skies.json';
 import palettes from '../src/core/data/palettes.json';
 import atmosphere from '../src/core/data/atmosphere.json';
 import { at, stateAt } from './helpers.js';
@@ -16,9 +17,11 @@ test('season visuals', () => {
   expect(getSceneState(at('gugur', 0.5)).particles.type).toBe('leaf');
 });
 test('palette is pure chapter palette mid-chapter, blended at boundary', () => {
-  expect(getSceneState(at('panas', 0.5)).palette).toEqual(palettes.chapters.panas);
+  // sky colours come from the painted-sky data (skies.json); the rest of the palette from palettes.json
+  const sky = id => ({ skyTop: skies[id].stops[0][0], skyBottom: skies[id].stops[3][0] });
+  expect(getSceneState(at('panas', 0.5)).palette).toEqual({ ...palettes.chapters.panas, ...sky('panas') });
   expect(getSceneState(at('panas', 0)).palette.skyTop)
-    .toBe(lerpHex(palettes.chapters.semi.skyTop, palettes.chapters.panas.skyTop, 0.5));
+    .toBe(lerpHex(sky('semi').skyTop, sky('panas').skyTop, 0.5));
 });
 test('tree falls during tumbang and stays fallen', () => {
   expect(getSceneState(at('tumbang', 0.3)).fallAngle).toBe(0);

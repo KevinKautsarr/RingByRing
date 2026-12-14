@@ -1,0 +1,412 @@
+{
+ "intro": {
+  "stops": [
+   [
+    "#0B1633",
+    1
+   ],
+   [
+    "#13254D",
+    0.55
+   ],
+   [
+    "#1F3A6B",
+    0.2
+   ],
+   [
+    "#3A5A8C",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.15,
+   "stretch": 0.3,
+   "soft": 0.8,
+   "height": 0.3,
+   "lit": "#2A3A5E",
+   "shade": "#121C36",
+   "rim": "#3A4E78"
+  },
+  "rays": 0,
+  "milky": 0.6,
+  "moon": {
+   "size": 1,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "biji": {
+  "stops": [
+   [
+    "#0B1633",
+    1
+   ],
+   [
+    "#13254D",
+    0.55
+   ],
+   [
+    "#1F3A6B",
+    0.2
+   ],
+   [
+    "#3A5A8C",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.15,
+   "stretch": 0.3,
+   "soft": 0.8,
+   "height": 0.3,
+   "lit": "#2A3A5E",
+   "shade": "#121C36",
+   "rim": "#3A4E78"
+  },
+  "rays": 0,
+  "milky": 0.4,
+  "moon": {
+   "size": 1,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "tunas": {
+  "stops": [
+   [
+    "#8FA9C4",
+    1
+   ],
+   [
+    "#E8C9A0",
+    0.55
+   ],
+   [
+    "#F6C077",
+    0.2
+   ],
+   [
+    "#FFE2A8",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.45,
+   "stretch": 0.2,
+   "soft": 0.5,
+   "height": 0.35,
+   "lit": "#FFD9A0",
+   "shade": "#B07A6A",
+   "rim": "#FFF2C8"
+  },
+  "rays": 0.8,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "tumbuh": {
+  "stops": [
+   [
+    "#1E3F7A",
+    1
+   ],
+   [
+    "#4C76B0",
+    0.55
+   ],
+   [
+    "#B9C6D3",
+    0.2
+   ],
+   [
+    "#F4C58A",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.25,
+   "stretch": 0.3,
+   "soft": 0.5,
+   "height": 0.3,
+   "lit": "#B8B4B0",
+   "shade": "#4A4E5E",
+   "rim": "#F7D9A8"
+  },
+  "rays": 0,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "semi": {
+  "stops": [
+   [
+    "#5E9BD6",
+    1
+   ],
+   [
+    "#8DBCE6",
+    0.55
+   ],
+   [
+    "#CFE3F2",
+    0.2
+   ],
+   [
+    "#F2F6F8",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.4,
+   "stretch": 0.25,
+   "soft": 0.8,
+   "height": 0.35,
+   "lit": "#FFFFFF",
+   "shade": "#C9D3DE",
+   "rim": "#FFFFFF"
+  },
+  "rays": 0.5,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "panas": {
+  "stops": [
+   [
+    "#2F78D8",
+    1
+   ],
+   [
+    "#4C93E3",
+    0.55
+   ],
+   [
+    "#8EC1EE",
+    0.2
+   ],
+   [
+    "#D6EAF6",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.5,
+   "stretch": 0.1,
+   "soft": 0.4,
+   "height": 0.4,
+   "lit": "#FFFFFF",
+   "shade": "#9FB2C8",
+   "rim": "#FFFFFF"
+  },
+  "rays": 0.2,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "gugur": {
+  "stops": [
+   [
+    "#B9A6C9",
+    1
+   ],
+   [
+    "#E7A1A8",
+    0.55
+   ],
+   [
+    "#F4A06A",
+    0.2
+   ],
+   [
+    "#F7B77A",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.75,
+   "stretch": 0.85,
+   "soft": 0.7,
+   "height": 0.3,
+   "lit": "#FFB38A",
+   "shade": "#C9728A",
+   "rim": "#FFE0B0"
+  },
+  "rays": 0,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "dingin": {
+  "stops": [
+   [
+    "#CDD3DA",
+    1
+   ],
+   [
+    "#DDE1E6",
+    0.55
+   ],
+   [
+    "#E8EBEE",
+    0.2
+   ],
+   [
+    "#F1F3F5",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.9,
+   "stretch": 0.3,
+   "soft": 1,
+   "height": 0.3,
+   "lit": "#F4F5F7",
+   "shade": "#C3C8CF",
+   "rim": "#F8F9FA"
+  },
+  "rays": 0,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "tumbang": {
+  "stops": [
+   [
+    "#1C222B",
+    1
+   ],
+   [
+    "#2E3642",
+    0.55
+   ],
+   [
+    "#4A5260",
+    0.2
+   ],
+   [
+    "#6A707A",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.95,
+   "stretch": 0.2,
+   "soft": 0.5,
+   "height": 0.3,
+   "lit": "#8A93A0",
+   "shade": "#1E242C",
+   "rim": "#C8D0DC"
+  },
+  "rays": 0,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0.8,
+   "azim": 300,
+   "elev": 25
+  }
+ },
+ "rumah": {
+  "stops": [
+   [
+    "#4F7FC4",
+    1
+   ],
+   [
+    "#86A6D6",
+    0.55
+   ],
+   [
+    "#E9C7A8",
+    0.2
+   ],
+   [
+    "#F6DDB0",
+    0
+   ]
+  ],
+  "clouds": {
+   "cover": 0.45,
+   "stretch": 0.35,
+   "soft": 0.6,
+   "height": 0.35,
+   "lit": "#FFC978",
+   "shade": "#9C7FA3",
+   "rim": "#FFE7B0"
+  },
+  "rays": 0.3,
+  "milky": 0,
+  "moon": {
+   "size": 0,
+   "azim": 70,
+   "elev": 35
+  },
+  "storm": {
+   "gap": 0,
+   "azim": 300,
+   "elev": 25
+  }
+ }
+}

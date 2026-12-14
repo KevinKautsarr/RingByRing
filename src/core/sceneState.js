@@ -1,6 +1,7 @@
 import { CHAPTERS, getChapterState, clamp01 } from './chapters.js';
-import { lerpHex, lerpPalette, luminance } from './color.js';
+import { lerpDeep, lerpHex, lerpPalette, luminance } from './color.js';
 import PALETTES from './data/palettes.json';
+import SKIES from './data/skies.json';
 import ATMOSPHERE from './data/atmosphere.json';
 import RESIDENTS from './data/residents.json';
 
@@ -44,7 +45,10 @@ function lerpAtmosphere(a, b, t) {
   };
 }
 
-const paletteOf = i => PALETTES.chapters[CHAPTERS[i].id];
+// warna puncak & cakrawala langit lukisan juga menjadi skyTop/skyBottom palet → kabut, latar, pulau jauh,
+// dataran bawah, awan 3D & nada teks otomatis senada dengan langit
+const skyOf = i => SKIES[CHAPTERS[i].id];
+const paletteOf = i => ({ ...PALETTES.chapters[CHAPTERS[i].id], skyTop: skyOf(i).stops[0][0], skyBottom: skyOf(i).stops[3][0] });
 
 function atmosphereOf(i, l) {
   const base = ATMOSPHERE[CHAPTERS[i].id];
@@ -180,6 +184,7 @@ export function getSceneState(progress) {
   return {
     chapter,
     palette,
+    sky: blendEdges(i, l, skyOf, lerpDeep),
     textTone: luminance(palette.skyBottom) < 0.4 ? 'paper' : 'ink',
     growth,
     leafScale: leafScaleOf(id, l),
