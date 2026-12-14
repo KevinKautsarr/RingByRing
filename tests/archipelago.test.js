@@ -43,7 +43,7 @@ test('the further away, the more it fades into the sky haze', () => {
 test('no two alike: forested ones, tall rock pillars, peaks, meadows — and no waterfalls', () => {
   const a = createArchipelago(new THREE.Group());
   const count = n => a.islands.filter(i => i.children.filter(c => c.name === n).length).length;
-  expect(a.islands.filter(i => i.children.filter(c => c.name === 'Tree').length >= 8).length).toBeGreaterThanOrEqual(3);
+  expect(a.islands.filter(i => i.userData.trees.length >= 8).length).toBeGreaterThanOrEqual(3);
   expect(count('Waterfall')).toBe(0);
   expect(a.islands.filter(i => i.userData.kind === 'pillar').length).toBeGreaterThanOrEqual(2);
   expect(new Set(a.islands.map(i => i.userData.kind)).size).toBeGreaterThanOrEqual(4);
@@ -52,10 +52,10 @@ test('no two alike: forested ones, tall rock pillars, peaks, meadows — and no 
 test('their undersides are lumpy lifted earth, not cones: stacked uneven layers with chunks hanging below', () => {
   const a = createArchipelago(new THREE.Group());
   for (const isl of a.islands) {
-    const rock = isl.getObjectByName('Rock');
-    expect(rock.children.filter(c => c.name === 'Layer').length).toBeGreaterThanOrEqual(3);
+    expect(isl.getObjectByName('Rock')).toBeTruthy();
+    expect(isl.userData.layers).toBeGreaterThanOrEqual(3);
   }
-  expect(a.islands.filter(i => i.getObjectByName('Drip')).length).toBeGreaterThanOrEqual(6);
+  expect(a.islands.filter(i => i.userData.drips > 0).length).toBeGreaterThanOrEqual(6);
 });
 
 test('some islands float close together, joined by sagging mossy roots; one root reaches our island', () => {
@@ -76,11 +76,11 @@ test('some islands float close together, joined by sagging mossy roots; one root
 
 import { stateAt } from './helpers.js';
 
-const trees = a => a.islands.flatMap(i => i.children.filter(c => c.name === 'Tree'));
+const trees = a => a.islands.flatMap(i => i.userData.trees);
 
 test('trees on the other islands grow up alongside ours: saplings early on, grown through Growing, full after', () => {
   const a = createArchipelago(new THREE.Group());
-  const avg = (id, l) => { a.apply(stateAt(id, l)); const t = trees(a); return t.reduce((s, x) => s + x.scale.y, 0) / t.length; };
+  const avg = (id, l) => { a.apply(stateAt(id, l)); const t = trees(a); return t.reduce((s, x) => s + x.grow, 0) / t.length; };
   const early = avg('tunas', 0.5), mid = avg('tumbuh', 0.5), late = avg('panas', 0.5);
   expect(early).toBeLessThan(0.3);
   expect(mid).toBeGreaterThan(early + 0.2);
@@ -125,8 +125,9 @@ test('the neighbour island is big enough for a resting wyvern and still tied to 
 });
 test('the middle of the neighbour island is left open for the wyvern to lie on', () => {
   const a = createArchipelago(new THREE.Group());
-  const trees = a.neighbour.children.filter(o => o.name === 'Tree');
-  trees.forEach(t => expect(Math.hypot(t.position.x, t.position.z)).toBeGreaterThan(4 * 0.6));
+  const trees = a.neighbour.userData.trees;
+  expect(trees.length).toBeGreaterThan(0);
+  trees.forEach(t => expect(Math.hypot(t.x, t.z)).toBeGreaterThan(4 * 0.6));
 });
 test('the story camera never passes through the enlarged neighbour island', () => {
   const a = createArchipelago(new THREE.Group());
@@ -141,7 +142,7 @@ test('the dragon island gets a few details like the main island: grass, boulders
   const det = a.neighbour.children.filter(o => o.name.startsWith('Detail'));
   const names = new Set(det.map(o => o.name));
   for (const n of ['DetailGrass', 'DetailBoulder', 'DetailFern', 'DetailFlowers']) expect(names.has(n)).toBe(true);
-  expect(det.filter(o => o.name === 'DetailBoulder').length).toBeGreaterThanOrEqual(3);
+  expect(det.find(o => o.name === 'DetailBoulder').geometry.attributes.position.count).toBeGreaterThanOrEqual(3 * 60); // at least three boulders, merged into one mesh
   expect(det.length).toBeLessThanOrEqual(10); // few draw calls
   const size = a.neighbour.userData.size;
   const p = new THREE.Vector3();
@@ -179,4 +180,27 @@ test('no floating island crashes into a mountain, hill or rock tower of the land
       expect(apart || above, `${isl.name} hits a solid at ${s.x.toFixed(0)},${s.z.toFixed(0)}`).toBe(true);
     }
   }
+});
+
+test('cheap to draw: each floating island is only a handful of meshes (parts merged, trees instanced)', () => {
+  const a = createArchipelago(new THREE.Group());
+  for (const isl of [...a.islands, ...a.distant]) {
+    let n = 0;
+    isl.traverse(o => { if (o.isMesh) n++; });
+    expect(n, isl.name).toBeLessThanOrEqual(isl === a.neighbour ? 9 : 5);
+  }
+});
+
+test('the instanced trees grow in place: at full size they stand on the island top, saplings are smaller', () => {
+  const a = createArchipelago(new THREE.Group());
+  const isl = a.islands.find(i => i.userData.trees.length >= 8);
+  const mesh = isl.getObjectByName('Trees');
+  expect(mesh.isInstancedMesh).toBe(true);
+  expect(mesh.count).toBe(isl.userData.trees.length);
+  const height = () => { const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); mesh.getMatrixAt(0, m); m.decompose(p, q, sc); return sc.y; };
+  a.apply(stateAt('panas', 0.5));
+  const full = height();
+  expect(full).toBeCloseTo(isl.userData.trees[0].h, 5);
+  a.apply(stateAt('tunas', 0.5));
+  expect(height()).toBeLessThan(full * 0.3);
 });

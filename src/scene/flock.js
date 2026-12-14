@@ -1,7 +1,8 @@
 import {
-  BoxGeometry, BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
-  MeshBasicMaterial, Vector3,
+  BoxGeometry, BufferGeometry, ConeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh,
+  Matrix4, MeshBasicMaterial, Object3D, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Kawanan burung di bab terakhir (Full Circle): sangat jauh di belakang pulau, tampak sebagai siluet samar.
 // Mereka melintas lurus dan tenang dalam formasi V yang rapi — semua menghadap arah yang sama, mengepak
@@ -28,50 +29,47 @@ export function flapAmount(rank, t) {
 }
 
 
+// Bentuk burung dibuat sekali: badan (tubuh+kepala+paruh+ekor+kaki digabung), sayap dalam & ujung sayap per sisi.
+// Tiap burung hanyalah kerangka (Object3D tanpa mesh); seluruh kawanan digambar dengan 5 InstancedMesh.
+const triGeo = pts => {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+  g.computeVertexNormals();
+  return g;
+};
+const plain = g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
+const BODY_GEO = mergeGeometries([
+  plain(new IcosahedronGeometry(0.07, 1).scale(0.9, 0.8, 2.5)),
+  plain(new IcosahedronGeometry(0.052, 1).translate(0, 0.035, 0.2)),
+  plain(new ConeGeometry(0.016, 0.06, 4).rotateX(Math.PI / 2).translate(0, 0.03, 0.27)),
+  triGeo([0, 0.01, -0.15, -0.08, 0, -0.33, 0.08, 0, -0.33]), // ekor kipas di belakang tubuh
+  // kaki kecil terlipat ke belakang di bawah tubuh
+  ...[-1, 1].map(s => plain(new BoxGeometry(0.012, 0.012, 0.09).rotateX(0.25).translate(s * 0.025, -0.055, -0.1))),
+]);
 /** Sayap dua ruas: bagian dalam lebar, ujung meruncing dan menyapu ke belakang (bisa menekuk saat mengepak). */
-function wing(mat, s) {
-  const tri = pts => {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-    g.computeVertexNormals();
-    return new Mesh(g, mat);
-  };
+const WING_IN = [-1, 1].map(s => triGeo([
+  0, 0, 0.08, s * 0.22, 0, 0.05, s * 0.22, 0, -0.06,
+  0, 0, 0.08, s * 0.22, 0, -0.06, 0, 0, -0.07,
+]));
+const WING_TIP = [-1, 1].map(s => triGeo([0, 0, 0.05, s * 0.26, 0, -0.1, 0, 0, -0.06]));
+
+function wing(s) {
   const root = new Group();
   root.position.set(s * 0.05, 0.03, 0.03);
-  root.add(tri([
-    0, 0, 0.08, s * 0.22, 0, 0.05, s * 0.22, 0, -0.06,
-    0, 0, 0.08, s * 0.22, 0, -0.06, 0, 0, -0.07,
-  ]));
   const tip = new Group();
   tip.position.set(s * 0.22, 0, 0);
-  tip.add(tri([0, 0, 0.05, s * 0.26, 0, -0.1, 0, 0, -0.06]));
   root.add(tip);
   root.userData.tip = tip;
   return root;
 }
 
-function birdMesh(mat) {
+/** Kerangka satu burung (tanpa mesh): bagian-bagiannya ditandai untuk pose & pengujian. */
+function birdRig() {
   const g = new Group();
-  const body = new Mesh(new IcosahedronGeometry(0.07, 1).scale(0.9, 0.8, 2.5), mat);
-  const head = new Mesh(new IcosahedronGeometry(0.052, 1), mat);
-  head.position.set(0, 0.035, 0.2);
-  const beak = new Mesh(new ConeGeometry(0.016, 0.06, 4).rotateX(Math.PI / 2), mat);
-  beak.position.set(0, 0.03, 0.27);
-  // ekor kipas di belakang tubuh
-  const tg = new BufferGeometry();
-  tg.setAttribute('position', new Float32BufferAttribute([
-    0, 0.01, -0.15, -0.08, 0, -0.33, 0.08, 0, -0.33,
-  ], 3));
-  tg.computeVertexNormals();
-  const tail = new Mesh(tg, mat);
-  // kaki kecil terlipat ke belakang di bawah tubuh
-  const feet = [-1, 1].map(s => {
-    const f = new Mesh(new BoxGeometry(0.012, 0.012, 0.09), mat);
-    f.position.set(s * 0.025, -0.055, -0.1);
-    f.rotation.x = 0.25;
-    return f;
-  });
-  const wings = [-1, 1].map(s => wing(mat, s));
+  const part = (x, y, z) => { const o = new Object3D(); o.position.set(x, y, z); return o; };
+  const body = part(0, 0, 0), head = part(0, 0.035, 0.2), beak = part(0, 0.03, 0.27), tail = part(0, 0, -0.25);
+  const feet = [-1, 1].map(s => part(s * 0.025, -0.055, -0.1));
+  const wings = [-1, 1].map(s => wing(s));
   g.add(body, head, beak, tail, ...feet, ...wings);
   g.rotation.order = 'YXZ';
   g.userData = { body, head, beak, tail, feet, wings };
@@ -120,8 +118,19 @@ export function createFlock(parent, {
   group.visible = false;
   // sangat jauh: hanya siluet samar yang larut ke warna langit
   const mat = new MeshBasicMaterial({ color: '#5E6470', transparent: true, opacity, side: 2, fog: false });
-  const birds = Array.from({ length: count }, () => birdMesh(mat));
+  const birds = Array.from({ length: count }, () => birdRig());
   birds.forEach(b => { b.scale.setScalar(scale); group.add(b); });
+  const inst = (geo, nm) => {
+    const m = new InstancedMesh(geo, mat, count);
+    m.name = nm;
+    m.frustumCulled = false; // kawanan bergerak terus; batasnya tak perlu dihitung ulang tiap frame
+    group.add(m);
+    return m;
+  };
+  const bodies = inst(BODY_GEO, 'FlockBodies');
+  const wingsIn = [inst(WING_IN[0], 'FlockWingsL'), inst(WING_IN[1], 'FlockWingsR')];
+  const tips = [inst(WING_TIP[0], 'FlockTipsL'), inst(WING_TIP[1], 'FlockTipsR')];
+  const mw = new Matrix4(), mt = new Matrix4();
   parent.add(group);
 
   let arrive = 1;
@@ -183,7 +192,18 @@ export function createFlock(parent, {
           w.rotation.z = -s * (f * beat * 0.75 + (1 - f) * 0.1);
           w.userData.tip.rotation.z = -s * f * Math.sin((t - lag) * 9 - 0.6) * 0.5;
         });
+        // salin pose kerangka ke instance (ruang lokal kawanan)
+        b.updateMatrix();
+        bodies.setMatrixAt(i, b.matrix);
+        b.userData.wings.forEach((w, k) => {
+          w.updateMatrix();
+          w.userData.tip.updateMatrix();
+          mw.multiplyMatrices(b.matrix, w.matrix);
+          wingsIn[k].setMatrixAt(i, mw);
+          tips[k].setMatrixAt(i, mt.multiplyMatrices(mw, w.userData.tip.matrix));
+        });
       });
+      for (const m of [bodies, ...wingsIn, ...tips]) m.instanceMatrix.needsUpdate = true;
     },
   };
 }

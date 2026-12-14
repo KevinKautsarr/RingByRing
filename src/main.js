@@ -33,6 +33,7 @@ import { createIslandBody } from './scene/islandBody.js';
 import { createIslandFlora } from './scene/islandFlora.js';
 import { createTreeGuests } from './scene/treeGuests.js';
 import { createFlock } from './scene/flock.js';
+import { trimShadowCasters } from './core/shadows.js';
 import { createHotspots } from './ui/hotspots.js';
 import { createViewControls } from './ui/viewControls.js';
 import { activeHotspots } from './core/hotspots.js';
@@ -464,12 +465,14 @@ async function setup3d(assets, signal) {
     controllers.push(habitat);
     animated.push({ update: (_dt, t) => habitat.update(t) });
     residentAnchors = habitat.residents.map(r => r.anchor);
+    trimShadowCasters(habitat.root);
     precompile(habitat.root);
     scene3d.habitat = habitat;
     try {
       const fauna = createFauna(stage.scene, critters, motion, { tree: assets.tree, island, flowerCenters: environment.flowerCenters });
       controllers.push(fauna);
       animated.push({ update: (_dt, t) => fauna.update(t) });
+      trimShadowCasters(stage.scene);
       precompile(stage.scene, { fades: false });
     } catch (err) {
       console.warn('[lingkar-waktu] fauna dilewati:', err);
@@ -487,6 +490,8 @@ async function setup3d(assets, signal) {
     window.__lingkar = { setProgress: p => { jump(p); debug.setProgress(p); }, stage, pick: pickAt, scene3d, shot: s => { debugShot = s; }, get dragon() { return dragonRef; }, get hatchling() { return hatchlingRef; }, get wyvern() { return wyvernRef; }, get ride() { return ride; } };
   }
 
+  // objek mungil tak perlu digambar ulang ke peta bayangan tiap frame
+  trimShadowCasters(stage.scene);
   await warmUp(signal);
   scroll.refresh();
   targetProgress = progress = scroll.progress;

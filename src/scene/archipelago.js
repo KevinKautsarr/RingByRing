@@ -1,7 +1,7 @@
 import {
   Box3,
   CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial,
-  TubeGeometry, Vector3, Float32BufferAttribute,
+  TubeGeometry, Vector3, Float32BufferAttribute, InstancedMesh, Matrix4, Quaternion,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/scatter.js';
@@ -65,15 +65,13 @@ function dressNeighbour(isl, rand) {
   }
   add(ferns, mats.tree, 'DetailFern');
   // bongkah batu berlumut di tepi
+  const boulders = [];
   for (let k = 0; k < 4; k++) {
     const [x, z] = ring(0.72, 0.84);
     const r0 = 0.22 + rand() * 0.22;
-    const g = jag(new IcosahedronGeometry(r0, 0), rand, 0.3).scale(1.3, 0.75, 1);
-    g.deleteAttribute('uv');
-    const b = new Mesh(g.translate(x, top + r0 * 0.35, z), mats.rock);
-    b.name = 'DetailBoulder';
-    isl.add(b);
+    boulders.push(jag(new IcosahedronGeometry(r0, 0), rand, 0.3).scale(1.3, 0.75, 1).translate(x, top + r0 * 0.35, z));
   }
+  add(boulders, mats.rock, 'DetailBoulder');
   // bunga kecil: putih, merah muda, kuning
   const petals = ['#F4EFE6', '#E9A3B8', '#F2D06B'].map(h => new Color(h));
   const flowers = [];
@@ -162,15 +160,13 @@ function island(rand, size, kind, { clearMiddle = 0 } = {}) {
   }
   g.add(rock);
   const trees = { forest: 9 + Math.floor(rand() * 8), grove: 3 + Math.floor(rand() * 4), pillar: 2 + Math.floor(rand() * 3), peak: 1 + Math.floor(rand() * 3), meadow: Math.floor(rand() * 2) }[kind];
+  const treeData = [];
   for (let i = 0; i < trees; i++) {
     const h = size * (0.22 + rand() * 0.28);
-    const t = new Mesh(new ConeGeometry(h * 0.35, h, 5).translate(0, h / 2 + lip / 2, 0), mats.tree);
     const a = rand() * Math.PI * 2;
     // tengah pulau bisa dikosongkan (tempat wyvern berbaring): pohon hanya di cincin luar
     const r = size * (clearMiddle + (0.8 - clearMiddle) * Math.sqrt(rand()));
-    t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    t.name = 'Tree';
-    g.add(t);
+    treeData.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, h, base: lip / 2, grow: 1 });
   }
   if (kind === 'peak') {
     const h = size * (0.8 + rand() * 0.8);
@@ -179,8 +175,54 @@ function island(rand, size, kind, { clearMiddle = 0 } = {}) {
     pk.name = 'Peak';
     g.add(pk);
   }
-  g.userData = { size, mats, kind };
+  g.userData = { size, mats, kind, trees: treeData, layers: L, drips };
+  bake(g, mats);
   return g;
+}
+
+const UNIT_CONE = new ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
+const _m = new Matrix4(), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3();
+/**
+ * Gabungkan bagian-bagian pulau per material (atas+lumut, tanah, batu+taring+puncak) jadi satu mesh
+ * masing-masing, dan semua pohon jadi satu InstancedMesh — dari ±25 draw call per pulau menjadi 4.
+ */
+function bake(g, mats) {
+  g.updateMatrixWorld(true);
+  const inv = new Matrix4().copy(g.matrixWorld).invert();
+  const buckets = new Map();
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+    geo.deleteAttribute('uv');
+    geo.applyMatrix4(_m.multiplyMatrices(inv, o.matrixWorld));
+    if (!buckets.has(o.material)) buckets.set(o.material, []);
+    buckets.get(o.material).push(geo);
+  });
+  for (const c of [...g.children]) g.remove(c);
+  const named = new Map([[mats.top, 'Top'], [mats.earth, 'Earth'], [mats.rock, 'Rock']]);
+  for (const [mat, geos] of buckets) {
+    const m = new Mesh(mergeGeometries(geos), mat);
+    m.name = named.get(mat) ?? 'Part';
+    g.add(m);
+  }
+  const { trees } = g.userData;
+  if (trees.length) {
+    const inst = new InstancedMesh(UNIT_CONE, mats.tree, trees.length);
+    inst.name = 'Trees';
+    g.add(inst);
+    g.userData.setGrow = (k) => {
+      trees.forEach((t, i) => {
+        t.grow = k;
+        _p.set(t.x, t.base * k, t.z);
+        _s.set(t.h * 0.35 * k, t.h * k, t.h * 0.35 * k);
+        inst.setMatrixAt(i, _m.compose(_p, _q.identity(), _s));
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.computeBoundingBox();
+    };
+    g.userData.setGrow(1);
+  } else g.userData.setGrow = () => {};
 }
 
 export function createArchipelago(parent, { seed = 404 } = {}) {
@@ -290,7 +332,7 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
   });
 
   const sky = new Color(), c = new Color(), snow = new Color('#F2F5F8'), ground = new Color(), leaf = new Color();
-  const treeList = [...islands, ...distant].flatMap(isl => isl.children.filter(o => o.name === 'Tree'));
+  let lastGrow = -1;
   const EARLY = ['intro', 'biji', 'tunas'];
   const neighbour = islands[KINDS.length - 1];
   dressNeighbour(neighbour, mulberry32(seed + 9));
@@ -342,7 +384,7 @@ export function createArchipelago(parent, { seed = 404 } = {}) {
       // pohon-pohon di pulau lain tumbuh bersama pohon utama: anakan di awal, membesar sepanjang Growing
       const l = chapter?.local ?? 1;
       const grow = EARLY.includes(chapter?.id) ? 0.15 : chapter?.id === 'tumbuh' ? 0.15 + 0.85 * l * l * (3 - 2 * l) : 1;
-      for (const t of treeList) t.scale.setScalar(grow);
+      if (grow !== lastGrow) { lastGrow = grow; for (const isl of [...islands, ...distant]) isl.userData.setGrow(grow); }
       // musim pulau utama: warna tanah & daun mengikuti, salju di musim dingin
       const s = 0.85 * (state.snowCover ?? 0);
       ground.set(palette.ground);

@@ -179,3 +179,27 @@ test('the path wanders a little instead of tracing a perfect circle', () => {
   expect(spread(rs)).toBeGreaterThan(2.5);
   expect(spread(ys)).toBeGreaterThan(0.8);
 });
+
+test('cheap to draw: a whole flock is a handful of instanced meshes, and each instance follows its bird', () => {
+  const f = createFlock(new THREE.Group(), { count: 9 });
+  let meshes = 0;
+  f.group.traverse(o => { if (o.isMesh) meshes++; });
+  expect(meshes).toBeLessThanOrEqual(5);
+  f.apply({ chapter: { id: 'rumah', local: 1 } });
+  f.update(12.3);
+  const body = f.group.children.find(o => o.isInstancedMesh && o.name === 'FlockBodies');
+  expect(body.count).toBe(9);
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  f.birds.forEach((b, i) => {
+    body.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    expect(p.distanceTo(b.position)).toBeLessThan(1e-4); // float32 instance matrices
+  });
+  // a wing tip instance sits out at the bird's wingtip, not at its body
+  const tip = f.group.children.find(o => o.name === 'FlockTipsR');
+  tip.getMatrixAt(0, m);
+  p.setFromMatrixPosition(m);
+  f.group.updateMatrixWorld(true);
+  const want = f.birds[0].userData.wings[1].userData.tip.getWorldPosition(new THREE.Vector3());
+  expect(p.distanceTo(f.group.worldToLocal(want))).toBeLessThan(1e-4);
+});
