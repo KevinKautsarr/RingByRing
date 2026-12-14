@@ -1,5 +1,6 @@
 import {
-  AdditiveBlending, BackSide, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, Points,
+  AdditiveBlending, BackSide, BufferGeometry, CanvasTexture, Color, DataTexture, Float32BufferAttribute, LinearFilter,
+  Mesh, Points, RepeatWrapping,
   PointsMaterial, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Vector2, Vector3,
 } from 'three';
 import { sunDirection } from './stage.js';
@@ -21,6 +22,24 @@ function glowTexture() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   return new CanvasTexture(c);
+}
+
+const NOISE_N = 128;
+let noiseTex = null;
+/**
+ * Noise nilai acak 128² (4 kanal tak berkaitan) yang dibuat di kode & berulang tanpa sambungan.
+ * Satu pembacaan tekstur menggantikan ±16 operasi hash per oktaf — langit tetap murah di laptop & HP.
+ */
+function noiseTexture() {
+  if (noiseTex) return noiseTex;
+  const data = new Uint8Array(NOISE_N * NOISE_N * 4);
+  for (let k = 0; k < data.length; k++) data[k] = Math.floor(hash01(k * 1.37 + 11) * 256) & 255;
+  noiseTex = new DataTexture(data, NOISE_N, NOISE_N);
+  noiseTex.wrapS = noiseTex.wrapT = RepeatWrapping;
+  noiseTex.magFilter = noiseTex.minFilter = LinearFilter;
+  noiseTex.generateMipmaps = false;
+  noiseTex.needsUpdate = true;
+  return noiseTex;
 }
 
 /**
@@ -50,6 +69,7 @@ export function createSky(scene, { mobile = false, reducedMotion = false } = {})
     stormDir: { value: new Vector3(0, 1, 0) },
     stormGap: { value: 0 },
     drift: { value: new Vector2() },
+    noiseTex: { value: noiseTexture() },
   };
   const dome = new Mesh(
     new SphereGeometry(DOME_R, 48, 24),
@@ -87,16 +107,25 @@ uniform float stormGap;
 uniform vec2 drift;
 varying vec3 vDir;
 
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vnoise(vec2 p) {
+uniform sampler2D noiseTex;
+// noise nilai dari tekstur: interpolasi halus (smoothstep) dengan satu pembacaan bilinear
+vec4 tnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  f = f * f * (3.0 - 2.0 * f);
+  // LOD eksplisit: tanpa turunan layar, jadi cabang if (awan/sinar/bulan mati) benar-benar dilewati GPU
+  // dan tidak "diratakan" menjadi dikerjakan semua (ANGLE/D3D di Windows)
+  return textureLod(noiseTex, (i + f + 0.5) * (1.0 / 128.0), 0.0);
 }
-float fbm(vec2 p) {
-  float s = 0.0, a = 0.5;
-  for (int k = 0; k < OCTAVES; k++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
-  return s;
+// x = fbm penuh (OCTAVES lapis), y = dua lapis pertama (bentuk kasar, untuk arah cahaya)
+vec2 fbm(vec2 p) {
+  float s = 0.0, low = 0.0, a = 0.5;
+  for (int k = 0; k < OCTAVES; k++) {
+    s += a * tnoise(p).r;
+    if (k == 1) low = s;
+    p = p * 2.03 + vec2(17.1, 9.2);
+    a *= 0.5;
+  }
+  return vec2(s, low);
 }
 
 vec3 gradient(float y) {
@@ -123,8 +152,8 @@ void main() {
   if (milky > 0.001) {
     vec3 n = normalize(vec3(0.35, 0.55, 0.76));
     float band = exp(-pow(dot(dir, n) * 4.0, 2.0));
-    vec2 q = vec2(atan(dir.z, dir.x) * 3.0, dir.y * 6.0);
-    float m = band * (0.55 + 0.45 * fbm(q * 2.0)) * smoothstep(0.0, 0.25, dir.y);
+    vec2 q = dir.xz * 7.0 + dir.y * 3.0;
+    float m = band * (0.55 + 0.45 * (tnoise(q).g * 0.66 + tnoise(q * 2.1).b * 0.34)) * smoothstep(0.0, 0.25, dir.y);
     col += vec3(0.55, 0.62, 0.85) * m * milky * 0.35;
   }
 
@@ -133,41 +162,54 @@ void main() {
     vec3 t1 = normalize(cross(sd, vec3(0.0, 1.0, 0.0)) + 1e-4);
     vec3 t2 = cross(t1, sd);
     float ang = atan(dot(dir, t2), dot(dir, t1));
-    float streak = vnoise(vec2(ang * 9.0, 0.0)) * vnoise(vec2(ang * 23.0, 3.0));
-    float fall = pow(sunD, 3.0);
-    col += sunColor * rays * streak * fall * 0.45;
+    vec2 ring = vec2(cos(ang), sin(ang));
+    float streak = tnoise(ring * 9.0 + 40.0).r * tnoise(ring * 23.0 + 80.0).g;
+    float fall = pow(sunD, 5.0);
+    col += sunColor * rays * streak * fall * 0.3;
   }
 
-  // awan dilukis di bidang langit: gumpal (stretch 0) ↔ sapuan memanjang (stretch 1)
+  // awan dilukis di bidang langit: gumpal (stretch 0) ↔ sapuan memanjang (stretch 1).
+  // Bentuk = fbm yang dibengkokkan (domain warp) supaya bergumpal seperti lukisan; volume = sampel kedua
+  // digeser ke arah matahari (sisi yang menghadap matahari lebih terang, sisi lain teduh).
   float cloudA = 0.0;
-  if (cloudCover > 0.001) {
-    vec2 p = dir.xz / (dir.y + cloudHeight);
-    p = p * vec2(mix(1.0, 0.35, cloudStretch), 1.0) * 1.6 + drift;
-    float n = fbm(p);
-    float storm = stormGap * exp(-pow(acos(clamp(dot(dir, normalize(stormDir)), -1.0, 1.0)) * 3.2, 2.0));
-    float thresh = mix(0.78, 0.2, cloudCover) + storm * 0.6;
-    float edge = mix(0.04, 0.28, cloudSoft);
+  if (cloudCover > 0.001 && dir.y > -0.02) { // di bawah cakrawala tak ada awan (tertutup daratan)
+    vec2 p = dir.xz / (max(dir.y, 0.0) + cloudHeight);
+    p = p * vec2(mix(1.0, 0.3, cloudStretch), mix(1.0, 1.8, cloudStretch)) * 3.2 + drift;
+    vec2 w = tnoise(p * 0.6 + 3.1).gb * 0.62 + tnoise(p * 1.25 + 8.3).gb * 0.38;
+    vec2 q = p + (w - 0.5) * mix(1.4, 0.5, cloudStretch);
+    vec2 nn = fbm(q);
+    float n = nn.x;
+    float sg2 = 2.0 * (1.0 - dot(dir, normalize(stormDir)));   // ≈ sudut² dari pusat celah (tanpa acos)
+    float rag = 2.6 * (0.7 + 0.6 * tnoise(p * 0.5 + 4.0).a);   // tepi celah tak beraturan
+    float storm = stormGap * exp(-sg2 * rag * rag);
+    float thresh = mix(0.72, 0.3, cloudCover) + storm * 0.5;
+    float edge = mix(0.012, 0.11, cloudSoft);
     cloudA = smoothstep(thresh - edge, thresh + edge, n);
-    cloudA *= smoothstep(-0.02, 0.18, dir.y); // memudar ke cakrawala
-    float lightK = clamp(0.35 + 0.65 * pow(sunD, 2.0) + (n - thresh) * 0.8, 0.0, 1.0);
-    vec3 cc = mix(cloudShade, cloudLit, lightK);
-    float rim = (1.0 - smoothstep(thresh, thresh + edge * 1.5, n)) * pow(sunD, 4.0);
-    cc = mix(cc, cloudRim, clamp(rim * 1.5, 0.0, 1.0));
+    cloudA *= smoothstep(0.0, 0.16, dir.y); // memudar ke cakrawala
+    vec2 toSun = normalize(sd.xz + 1e-4) * 0.12;
+    vec2 qs = q + toSun;
+    float n2 = 0.5 * tnoise(qs).r + 0.25 * tnoise(qs * 2.03 + vec2(17.1, 9.2)).r;
+    float lightK = clamp(0.55 + (nn.y - n2) * 6.0, 0.0, 1.0);             // tepi menghadap matahari terang
+    lightK = clamp(lightK * (0.7 + 0.5 * pow(sunD, 1.5)), 0.0, 1.0);
+    float body = smoothstep(thresh, thresh + 0.25, n);                     // inti awan tebal lebih teduh
+    vec3 cc = mix(cloudShade, cloudLit, clamp(lightK - body * 0.35 + 0.15, 0.0, 1.0));
+    float rim = (1.0 - smoothstep(thresh, thresh + edge * 2.0 + 0.04, n)) * pow(sunD, 3.0);
+    cc = mix(cc, cloudRim, clamp(rim * 1.8, 0.0, 1.0));
     col = mix(col, cc, cloudA);
     // celah badai: cahaya terang menerobos
-    col += vec3(0.85, 0.9, 1.0) * storm * (1.0 - cloudA) * 0.55;
+    col = mix(col, mix(stops[3], vec3(0.92, 0.95, 1.0), 0.7), clamp(storm * 1.2, 0.0, 1.0) * (1.0 - cloudA));
   }
 
   // cahaya lembut di sekitar matahari (lebar + inti), redup di balik awan
-  col += sunColor * sunGlow * (pow(sunD, 6.0) * 0.22 + pow(sunD, 48.0) * 0.35) * (1.0 - cloudA * 0.6);
+  col += sunColor * sunGlow * (pow(sunD, 10.0) * 0.12 + pow(sunD, 64.0) * 0.35) * (1.0 - cloudA * 0.6);
 
   // bulan sabit: cakram dikurangi cakram tergeser
   if (moonSize > 0.001) {
     vec3 md = normalize(moonDir);
     float r = 0.035 * moonSize;
-    float d0 = acos(clamp(dot(dir, md), -1.0, 1.0));
+    float d0 = sqrt(max(0.0, 2.0 * (1.0 - dot(dir, md))));   // sudut kecil tanpa acos
     vec3 off = normalize(md + normalize(cross(md, vec3(0.0, 1.0, 0.0))) * 0.03 + vec3(0.0, 0.012, 0.0));
-    float d1 = acos(clamp(dot(dir, off), -1.0, 1.0));
+    float d1 = sqrt(max(0.0, 2.0 * (1.0 - dot(dir, off))));
     float disk = 1.0 - smoothstep(r * 0.85, r, d0);
     float bite = 1.0 - smoothstep(r * 0.85, r, d1);
     float crescent = disk * (1.0 - bite);
@@ -233,12 +275,14 @@ void main() {
       wind = a.wind;
       uniforms.sunDir.value.copy(sunDirection(a.sunElev, a.sunAzim));
       uniforms.sunColor.value.set(a.sunColor);
-      uniforms.sunGlow.value = (1 - sunMoonMix) * Math.min(1, 0.3 + a.sunIntensity * 0.6);
+      // malam berbulan sabit: cahaya tetap dari arah matahari (pencahayaan tak berubah), tapi bolanya disembunyikan
+      const sunShown = (1 - sunMoonMix) * Math.max(0, 1 - sky.moon.size);
+      uniforms.sunGlow.value = sunShown * Math.min(1, 0.3 + a.sunIntensity * 0.6);
       const dir = sunDirection(a.sunElev, a.sunAzim).multiplyScalar(BODY_DIST);
       sun.position.copy(dir);
       moon.position.copy(dir);
       sun.material.color.set(a.sunColor);
-      sun.material.opacity = (1 - sunMoonMix) * Math.min(1, 0.35 + a.sunIntensity / 2);
+      sun.material.opacity = sunShown * Math.min(1, 0.35 + a.sunIntensity / 2);
       moon.material.opacity = sunMoonMix * 0.85;
       stars.material.opacity = a.stars;
       stars.visible = a.stars > 0.01;

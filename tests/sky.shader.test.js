@@ -70,3 +70,25 @@ test('coming back to a hidden tab does not make the clouds jump', () => {
   sky.update(600); // ten minutes in the background
   expect(uniformsOf(sky).drift.value.distanceTo(a)).toBeLessThan(0.01);
 });
+
+test('under the crescent moon there is no second glowing sun in the night sky', () => {
+  const scene = new THREE.Group();
+  const sky = createSky(scene);
+  const sunSprite = () => scene.children.filter(o => o.isSprite)[0];
+  sky.apply(stateAt('intro', 0.5));
+  expect(sunSprite().material.opacity).toBe(0);
+  expect(uniformsOf(sky).sunGlow.value).toBe(0);
+  sky.apply(stateAt('tunas', 0.5));
+  expect(sunSprite().material.opacity).toBeGreaterThan(0.3);
+  expect(uniformsOf(sky).sunGlow.value).toBeGreaterThan(0.3);
+});
+
+test('cloud noise comes from a small texture made in code (cheap to sample, nothing downloaded) that tiles without seams', () => {
+  const tex = uniformsOf(createSky(new THREE.Group())).noiseTex.value;
+  expect(tex.isDataTexture).toBe(true);
+  expect(tex.wrapS).toBe(THREE.RepeatWrapping);
+  expect(tex.wrapT).toBe(THREE.RepeatWrapping);
+  expect(tex.image.width).toBeLessThanOrEqual(256);
+  // the same texture is reused, not rebuilt for every sky
+  expect(uniformsOf(createSky(new THREE.Group())).noiseTex.value).toBe(tex);
+});

@@ -19,13 +19,13 @@
    ]
   ],
   "clouds": {
-   "cover": 0.15,
+   "cover": 0.12,
    "stretch": 0.3,
-   "soft": 0.8,
+   "soft": 1,
    "height": 0.3,
-   "lit": "#2A3A5E",
-   "shade": "#121C36",
-   "rim": "#3A4E78"
+   "lit": "#3A5180",
+   "shade": "#23355E",
+   "rim": "#5670A0"
   },
   "rays": 0,
   "milky": 0.6,
@@ -60,13 +60,13 @@
    ]
   ],
   "clouds": {
-   "cover": 0.15,
+   "cover": 0.12,
    "stretch": 0.3,
-   "soft": 0.8,
+   "soft": 1,
    "height": 0.3,
-   "lit": "#2A3A5E",
-   "shade": "#121C36",
-   "rim": "#3A4E78"
+   "lit": "#3A5180",
+   "shade": "#23355E",
+   "rim": "#5670A0"
   },
   "rays": 0,
   "milky": 0.4,
@@ -84,32 +84,32 @@
  "tunas": {
   "stops": [
    [
-    "#8FA9C4",
+    "#6E8FB4",
     1
    ],
    [
-    "#E8C9A0",
+    "#A9B5C0",
     0.55
    ],
    [
-    "#F6C077",
+    "#E9C79A",
     0.2
    ],
    [
-    "#FFE2A8",
+    "#F8D9A0",
     0
    ]
   ],
   "clouds": {
-   "cover": 0.45,
-   "stretch": 0.2,
-   "soft": 0.5,
+   "cover": 0.5,
+   "stretch": 0.15,
+   "soft": 0.4,
    "height": 0.35,
-   "lit": "#FFD9A0",
-   "shade": "#B07A6A",
-   "rim": "#FFF2C8"
+   "lit": "#FFD08A",
+   "shade": "#8C6E78",
+   "rim": "#FFF0C0"
   },
-  "rays": 0.8,
+  "rays": 0.7,
   "milky": 0,
   "moon": {
    "size": 0,
@@ -265,9 +265,9 @@
    ]
   ],
   "clouds": {
-   "cover": 0.75,
-   "stretch": 0.85,
-   "soft": 0.7,
+   "cover": 0.66,
+   "stretch": 0.75,
+   "soft": 0.8,
    "height": 0.3,
    "lit": "#FFB38A",
    "shade": "#C9728A",
@@ -347,13 +347,13 @@
    ]
   ],
   "clouds": {
-   "cover": 0.95,
+   "cover": 0.85,
    "stretch": 0.2,
-   "soft": 0.5,
+   "soft": 0.85,
    "height": 0.3,
-   "lit": "#8A93A0",
-   "shade": "#1E242C",
-   "rim": "#C8D0DC"
+   "lit": "#7E8794",
+   "shade": "#2A3038",
+   "rim": "#9AA4B2"
   },
   "rays": 0,
   "milky": 0,
@@ -363,7 +363,7 @@
    "elev": 35
   },
   "storm": {
-   "gap": 0.8,
+   "gap": 0.7,
    "azim": 300,
    "elev": 25
   }
@@ -371,30 +371,30 @@
  "rumah": {
   "stops": [
    [
-    "#4F7FC4",
+    "#4A78C0",
     1
    ],
    [
-    "#86A6D6",
+    "#7FA3D8",
     0.55
    ],
    [
-    "#E9C7A8",
+    "#C9CCDA",
     0.2
    ],
    [
-    "#F6DDB0",
+    "#F2D9B0",
     0
    ]
   ],
   "clouds": {
-   "cover": 0.45,
+   "cover": 0.5,
    "stretch": 0.35,
-   "soft": 0.6,
+   "soft": 0.35,
    "height": 0.35,
-   "lit": "#FFC978",
-   "shade": "#9C7FA3",
-   "rim": "#FFE7B0"
+   "lit": "#FFC36E",
+   "shade": "#8F7FA8",
+   "rim": "#FFE6A8"
   },
   "rays": 0.3,
   "milky": 0,
