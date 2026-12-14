@@ -151,7 +151,8 @@ void main() {
   // bima sakti: pita berbintik sepanjang satu lingkaran besar
   if (milky > 0.001) {
     vec3 n = normalize(vec3(0.35, 0.55, 0.76));
-    float band = exp(-pow(dot(dir, n) * 4.0, 2.0));
+    float bx = dot(dir, n) * 4.0;   // tanpa pangkat: basis negatif tak terdefinisi di Metal/sebagian GPU HP
+    float band = exp(-bx * bx);
     vec2 q = dir.xz * 7.0 + dir.y * 3.0;
     float m = band * (0.55 + 0.45 * (tnoise(q).g * 0.66 + tnoise(q * 2.1).b * 0.34)) * smoothstep(0.0, 0.25, dir.y);
     col += vec3(0.55, 0.62, 0.85) * m * milky * 0.35;

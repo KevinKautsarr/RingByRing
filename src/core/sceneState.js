@@ -45,10 +45,11 @@ function lerpAtmosphere(a, b, t) {
   };
 }
 
-// warna puncak & cakrawala langit lukisan juga menjadi skyTop/skyBottom palet → kabut, latar, pulau jauh,
-// dataran bawah, awan 3D & nada teks otomatis senada dengan langit
+// warna cakrawala langit lukisan juga menjadi skyBottom palet → kabut, latar, pulau jauh, dataran bawah,
+// awan 3D & nada teks otomatis senada dengan langit. skyTop (rona cahaya ambien pulau) tetap dari palet:
+// pencahayaan tidak berubah.
 const skyOf = i => SKIES[CHAPTERS[i].id];
-const paletteOf = i => ({ ...PALETTES.chapters[CHAPTERS[i].id], skyTop: skyOf(i).stops[0][0], skyBottom: skyOf(i).stops[3][0] });
+const paletteOf = i => ({ ...PALETTES.chapters[CHAPTERS[i].id], skyBottom: skyOf(i).stops[3][0] });
 
 function atmosphereOf(i, l) {
   const base = ATMOSPHERE[CHAPTERS[i].id];

@@ -92,3 +92,10 @@ test('cloud noise comes from a small texture made in code (cheap to sample, noth
   // the same texture is reused, not rebuilt for every sky
   expect(uniformsOf(createSky(new THREE.Group())).noiseTex.value).toBe(tex);
 });
+
+test('every pow() in the sky shader has a base that can never be negative (undefined on Apple/Metal and some phone GPUs)', () => {
+  const src = createSky(new THREE.Group()).dome.material.fragmentShader;
+  const bases = [...src.matchAll(/pow\(\s*([^,]+),/g)].map(m => m[1].trim());
+  expect(bases.length).toBeGreaterThan(0);
+  for (const b of bases) expect(['sunD'], `pow(${b}, …)`).toContain(b); // sunD = max(dot, 0)
+});

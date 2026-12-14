@@ -1,5 +1,6 @@
 import CHAPTERS from '../src/core/data/chapters.json';
 import SKIES from '../src/core/data/skies.json';
+import PALETTES from '../src/core/data/palettes.json';
 import { getSceneState } from '../src/core/sceneState.js';
 import { lerpDeep, hexToRgb } from '../src/core/color.js';
 import { stateAt } from './helpers.js';
@@ -39,12 +40,15 @@ test('the sky blends continuously along the whole scroll, no gaps or NaN', () =>
   }
 });
 
-test('the horizon colour feeds fog and haze, the zenith feeds the sky light', () => {
+test('the horizon colour feeds fog and haze', () => {
   for (let p = 0; p < 1; p += 0.05) {
     const st = getSceneState(p);
     expect(st.palette.skyBottom).toBe(st.sky.stops[3][0]);
-    expect(st.palette.skyTop).toBe(st.sky.stops[0][0]);
   }
+});
+
+test('the island lighting is unchanged: the ambient sky light keeps each chapter\'s own tint', () => {
+  for (const { id } of CHAPTERS) expect(stateAt(id, 0.5).palette.skyTop, id).toBe(PALETTES.chapters[id].skyTop);
 });
 
 test('story text stays readable: light text on the dark skies, dark text on the bright ones', () => {
