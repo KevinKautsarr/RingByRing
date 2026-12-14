@@ -1,0 +1,138 @@
+[
+  {
+    "id": "seed",
+    "chapter": "biji",
+    "anchor": "seed",
+    "window": [0.35, 0.95],
+    "label": "Tap the seed",
+    "title": "A whole tree, folded small",
+    "body": "Under the coat lies an embryo: a tiny root, a shoot and two seed leaves packed with stored food. It can wait for months, even years, until water softens the coat and wakes it up."
+  },
+  {
+    "id": "root",
+    "chapter": "tunas",
+    "anchor": "rootTip",
+    "window": [0.3, 0.6],
+    "label": "Why the root goes first",
+    "title": "Root first, always",
+    "body": "The first thing out of the seed is the root. It turns toward gravity, anchors the seedling and starts drinking long before the shoot risks the surface. Fine root hairs multiply its reach."
+  },
+  {
+    "id": "shoot",
+    "chapter": "tunas",
+    "anchor": "sproutHead",
+    "window": [0.72, 0.98],
+    "label": "What are these first leaves?",
+    "title": "Seed leaves",
+    "body": "The shoot pushes up bent like a hook, so its tender tip is dragged, not rammed, through the soil. In the light it straightens; the two seed leaves turn green and feed the plant until its first true leaves take over."
+  },
+  {
+    "id": "years",
+    "chapter": "tumbuh",
+    "anchor": "trunkMid",
+    "window": [0.45, 0.92],
+    "label": "How long does this take?",
+    "title": "A slow century",
+    "body": "For a broadleaf tree like this one: a hand tall after the first year, taller than you by about year ten, first flowers somewhere between 20 and 40 years, and a life of 200 years or more. Every year adds one growth ring to the trunk."
+  },
+  {
+    "id": "robin",
+    "chapter": "semi",
+    "anchor": "robin",
+    "window": [0.2, 0.85],
+    "label": "Who's nesting?",
+    "title": "A nest in the fork",
+    "body": "In spring, robins weave a cup of grass and mud into the fork of a branch, hidden behind the new leaves. Three to five blue eggs hatch in about two weeks. Tap the robin to hear it sing.",
+    "action": "robin"
+  },
+  {
+    "id": "squirrel",
+    "chapter": "panas",
+    "anchor": "squirrel",
+    "window": [0.2, 0.9],
+    "label": "Who lives up here?",
+    "title": "A squirrel's drey",
+    "body": "High in the crown a squirrel has built a drey, a ball of twigs and leaves that stays cool in summer and dry in the rain. For the squirrel this tree is a home, a pantry and a highway.",
+    "action": "squirrel"
+  },
+  {
+    "id": "colour",
+    "chapter": "gugur",
+    "anchor": "canopy",
+    "window": [0.4, 0.7],
+    "label": "Why gold and red?",
+    "title": "Why the leaves turn",
+    "body": "As the days shorten, the tree stops making green chlorophyll. The yellows and oranges that were hiding underneath show through. The reds are new: some leaves make them in autumn from leftover sugars. Then the tree seals each leaf off and lets it go. Tap again to shake the branches.",
+    "action": "shake"
+  },
+  {
+    "id": "woodpecker",
+    "chapter": "gugur",
+    "anchor": "woodpecker",
+    "window": [0.12, 0.62],
+    "label": "Who is knocking?",
+    "title": "A woodpecker at work",
+    "body": "Before winter, woodpeckers chisel out a hole to sleep in, thousands of quick pecks a day, with a skull built to take the blows. The wood chips fly; the hole stays long after the bird has gone.",
+    "action": "woodpecker"
+  },
+  {
+    "id": "acorns",
+    "chapter": "gugur",
+    "anchor": "squirrelGround",
+    "window": [0.55, 0.8],
+    "label": "What is it burying?",
+    "title": "Forgotten pantries",
+    "body": "Squirrels bury thousands of nuts each autumn and never find many of them again. Some of those forgotten seeds become the next generation of trees.",
+    "action": "squirrel"
+  },
+  {
+    "id": "owl",
+    "chapter": "dingin",
+    "anchor": "owl",
+    "window": [0.2, 0.9],
+    "label": "Who's in the hollow?",
+    "title": "Shelter from the cold",
+    "body": "A woodpecker carved this hole in autumn as a place to sleep. Now an owl has moved in, out of the wind: it hunts at night and dozes through the short winter days. Up in the bare branches, the squirrel naps in its drey and lives on the nuts it hid.",
+    "action": "owl"
+  },
+  {
+    "id": "storm",
+    "chapter": "tumbang",
+    "anchor": "trunkMid",
+    "window": [0.15, 0.45],
+    "label": "Why did it fall?",
+    "title": "Old trees fall",
+    "body": "After centuries, rot hollows the heartwood near the base. When lightning strikes the tall old tree, that weakened trunk splits just above the roots and the tree snaps there. Its story isn't over: the woodpecker's hole falls with the trunk and will soon be someone's front door."
+  },
+  {
+    "id": "log",
+    "chapter": "rumah",
+    "anchor": "log",
+    "window": [0.25, 0.6],
+    "label": "Tap the animals",
+    "title": "A house full of life",
+    "body": "Fungi, beetles, a mouse, a frog, a woodpecker and a squirrel all move into the fallen log. Tap any of them to say hello."
+  },
+  {
+    "id": "mouse",
+    "chapter": "rumah",
+    "anchor": "mouseHole",
+    "window": [0.62, 0.97],
+    "label": "Whose door is this?",
+    "title": "The same hole, a new tenant",
+    "body": "This is the hole the woodpecker carved and the owl slept in. Now that the trunk lies on the ground, a wood mouse nests inside: dry, hidden, and too small a door for the owl.",
+    "action": "mouse"
+  },
+  {
+    "id": "ride",
+    "chapter": "rumah",
+    "anchor": "wyvern",
+    "window": [0.3, 1.06],
+    "desktopOnly": true,
+    "edge": true,
+    "action": "ride",
+    "label": "Ride the dragon",
+    "title": "Ride the dragon",
+    "body": "Climb on and fly. W and S set your speed, A and D turn, Space and Shift go up and down. Drag to look around, Esc to land."
+  }
+]

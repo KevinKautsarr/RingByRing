@@ -1,0 +1,28 @@
+{
+  "name": "lingkar-waktu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ring by Ring (Lingkar Waktu) — scrollytelling 3D siklus hidup sebatang pohon",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "assets": "node scripts/run-blender.mjs build_assets.py",
+    "stills": "node scripts/stills.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.1",
+    "gsap": "^3.15.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1",
+    "lil-gui": "^0.21.0",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
+  }
+}
